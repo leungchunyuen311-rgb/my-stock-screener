@@ -2,9 +2,10 @@ name: Daily Stock Screener Update
 
 on:
   schedule:
-    # 針對美股冬令時間 (EST)：香港時間 06:15 (UTC 22:15) 執行，收市後 1 小時確保歷史日線完全結算
+    # 全年兼容美股夏令 (EDT, 05:15 HKT) 與冬令 (EST, 06:15 HKT) 及備用時段 (07:15 HKT)
+    # 配合 screener.py 內建美股交易日防呆，同一交易日不會重複提交
+    - cron: '15 21 * * 1-5'
     - cron: '15 22 * * 1-5'
-    # 備用保險觸發：香港時間 07:15 (UTC 23:15)，防止 GitHub 隊列延遲或 Yahoo 數據補漏
     - cron: '15 23 * * 1-5'
   workflow_dispatch: # 支援在 GitHub 網頁隨時點擊「Run workflow」手動一鍵立即更新
 
@@ -39,9 +40,9 @@ jobs:
         run: |
           git config --global user.name 'github-actions[bot]'
           git config --global user.email 'github-actions[bot]@users.noreply.github.com'
-          git add screener_data.json
+          git add screener_data.json history_picks.json futu_signals.json
           
-          # 檢查是否有數據變動，有的話才提交 (移除 [skip ci] 避免阻斷 GitHub Pages 部署)
+          # 檢查是否有數據變動，有的話才提交 (不加 [skip ci] 確保自動觸發 GitHub Pages 部署)
           if git diff --staged --quiet; then
             echo "沒有數據變動，無需提交。"
           else
