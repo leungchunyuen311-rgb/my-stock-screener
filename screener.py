@@ -283,7 +283,7 @@ def determine_advanced_metrics(
     norm_d200 = min(max(d200, -15.0), 25.0)
     pulse = min(max(daily_change, -6.0), 8.0)
 
-    chip = {'A': 6.0, 'B': 3.0, 'C': 0.0, 'D': -4.0, 'E': -8.0}.get(acc_dist, 0.0)
+    chip = {'A': 6.5, 'B': 3.5, 'C': 0.0, 'D': -6.0, 'E': -10.0}.get(acc_dist, 0.0)
 
     if position == '過熱':
         zone = -4.0
@@ -304,12 +304,14 @@ def determine_advanced_metrics(
 
     sector_score = (sector_pct - 0.5) * 8.0
 
-    extension_penalty = max(0.0, d20 - 8.0) * 0.6
+    extension_penalty = max(0.0, d20 - 8.0) * 0.7
     if rsi >= 75.0:
-        extension_penalty += 2.0
+        extension_penalty += 2.5
+    if daily_change > 8.0:
+        extension_penalty += 5.0  # 單日暴升 >8% 追高懲罰，避免消息股霸佔榜首
 
     score = (
-        1.2 * pulse
+        0.65 * pulse
         + 0.5 * norm_d20
         + 0.25 * norm_d50
         + 0.15 * norm_d200
