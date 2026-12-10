@@ -1,24 +1,147 @@
 {
-  "updated_at": "2026-12-08",
+  "updated_at": "2026-12-09",
   "summary": {
-    "total_days": 1,
-    "total_picks": 5,
-    "evaluated_picks": 0,
-    "win_rate": null,
-    "avg_return": null,
+    "total_days": 2,
+    "total_picks": 10,
+    "evaluated_picks": 5,
+    "win_rate": 40.0,
+    "avg_return": 0.27,
     "win_rate_5d": null,
     "avg_return_5d": null,
     "win_rate_10d": null,
     "avg_return_10d": null,
     "target_hit_count": 0,
     "stop_hit_count": 0,
-    "by_setup": {}
+    "by_setup": {
+      "口袋支點": {
+        "count": 2,
+        "win_rate": 50.0,
+        "avg_return": 1.12
+      },
+      "放量突破": {
+        "count": 1,
+        "win_rate": 0.0,
+        "avg_return": -0.41
+      },
+      "回踩": {
+        "count": 4,
+        "win_rate": 50.0,
+        "avg_return": 0.44
+      },
+      "收斂待破": {
+        "count": 3,
+        "win_rate": 33.3,
+        "avg_return": -0.31
+      },
+      "極致量縮": {
+        "count": 1,
+        "win_rate": 0.0,
+        "avg_return": -0.4
+      }
+    }
   },
   "records": [
     {
+      "market_date": "2026-12-09",
+      "market_regime": "closed",
+      "last_tracked_date": "2026-12-09",
+      "picks": [
+        {
+          "watch_rank": 1,
+          "ticker": "UPS",
+          "sector": "工業製造",
+          "setup_tag": "回踩·收斂待破",
+          "acc_dist": "A",
+          "entry_price": 113.8,
+          "stop_loss": 110.33,
+          "target_price": 121.62,
+          "rr_ratio": 2.3,
+          "latest_price": 113.8,
+          "return_pct": 0.0,
+          "max_return_pct": 0.0,
+          "days_held": 0,
+          "return_5d": null,
+          "return_10d": null,
+          "status": "OPEN"
+        },
+        {
+          "watch_rank": 2,
+          "ticker": "FTV",
+          "sector": "工業製造",
+          "setup_tag": "回踩·收斂待破",
+          "acc_dist": "A",
+          "entry_price": 66.92,
+          "stop_loss": 65.44,
+          "target_price": 69.6,
+          "rr_ratio": 1.8,
+          "latest_price": 66.92,
+          "return_pct": 0.0,
+          "max_return_pct": 0.0,
+          "days_held": 0,
+          "return_5d": null,
+          "return_10d": null,
+          "status": "OPEN"
+        },
+        {
+          "watch_rank": 3,
+          "ticker": "OKTA",
+          "sector": "網絡安全",
+          "setup_tag": "回踩·收斂待破",
+          "acc_dist": "B",
+          "entry_price": 208.56,
+          "stop_loss": 200.14,
+          "target_price": 247.65,
+          "rr_ratio": 4.6,
+          "latest_price": 208.56,
+          "return_pct": 0.0,
+          "max_return_pct": 0.0,
+          "days_held": 0,
+          "return_5d": null,
+          "return_10d": null,
+          "status": "OPEN"
+        },
+        {
+          "watch_rank": 4,
+          "ticker": "MSCI",
+          "sector": "金融銀行",
+          "setup_tag": "回踩·收斂待破",
+          "acc_dist": "B",
+          "entry_price": 662.56,
+          "stop_loss": 633.45,
+          "target_price": 726.82,
+          "rr_ratio": 2.2,
+          "latest_price": 662.56,
+          "return_pct": 0.0,
+          "max_return_pct": 0.0,
+          "days_held": 0,
+          "return_5d": null,
+          "return_10d": null,
+          "status": "OPEN"
+        },
+        {
+          "watch_rank": 5,
+          "ticker": "RTX",
+          "sector": "工業製造",
+          "setup_tag": "回踩·收斂待破",
+          "acc_dist": "B",
+          "entry_price": 205.62,
+          "stop_loss": 194.96,
+          "target_price": 225.81,
+          "rr_ratio": 1.9,
+          "latest_price": 205.62,
+          "return_pct": 0.0,
+          "max_return_pct": 0.0,
+          "days_held": 0,
+          "return_5d": null,
+          "return_10d": null,
+          "status": "OPEN"
+        }
+      ]
+    },
+    {
       "market_date": "2026-12-08",
       "market_regime": "closed",
-      "last_tracked_date": "2026-12-08",
+      "last_tracked_date": "2026-12-09",
       "picks": [
         {
           "watch_rank": 1,
@@ -30,10 +153,10 @@
           "stop_loss": 87.77,
           "target_price": 105.12,
           "rr_ratio": 2.0,
-          "latest_price": 93.59,
-          "return_pct": 0.0,
+          "latest_price": 93.21,
+          "return_pct": -0.41,
           "max_return_pct": 0.0,
-          "days_held": 0,
+          "days_held": 1,
           "return_5d": null,
           "return_10d": null,
           "status": "OPEN"
@@ -48,10 +171,10 @@
           "stop_loss": 112.96,
           "target_price": 125.25,
           "rr_ratio": 2.0,
-          "latest_price": 117.08,
-          "return_pct": 0.0,
-          "max_return_pct": 0.0,
-          "days_held": 0,
+          "latest_price": 120.2,
+          "return_pct": 2.66,
+          "max_return_pct": 2.66,
+          "days_held": 1,
           "return_5d": null,
           "return_10d": null,
           "status": "OPEN"
@@ -66,10 +189,10 @@
           "stop_loss": 633.07,
           "target_price": 729.46,
           "rr_ratio": 2.0,
-          "latest_price": 665.2,
-          "return_pct": 0.0,
+          "latest_price": 662.56,
+          "return_pct": -0.4,
           "max_return_pct": 0.0,
-          "days_held": 0,
+          "days_held": 1,
           "return_5d": null,
           "return_10d": null,
           "status": "OPEN"
@@ -84,10 +207,10 @@
           "stop_loss": 110.11,
           "target_price": 122.37,
           "rr_ratio": 1.8,
-          "latest_price": 114.55,
-          "return_pct": 0.0,
+          "latest_price": 113.8,
+          "return_pct": -0.65,
           "max_return_pct": 0.0,
-          "days_held": 0,
+          "days_held": 1,
           "return_5d": null,
           "return_10d": null,
           "status": "OPEN"
@@ -102,10 +225,10 @@
           "stop_loss": 1418.77,
           "target_price": 1539.38,
           "rr_ratio": 1.9,
-          "latest_price": 1460.38,
-          "return_pct": 0.0,
-          "max_return_pct": 0.0,
-          "days_held": 0,
+          "latest_price": 1462.24,
+          "return_pct": 0.13,
+          "max_return_pct": 0.13,
+          "days_held": 1,
           "return_5d": null,
           "return_10d": null,
           "status": "OPEN"
