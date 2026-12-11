@@ -1,50 +1,147 @@
 {
-  "updated_at": "2026-12-09",
+  "updated_at": "2026-12-10",
   "summary": {
-    "total_days": 2,
-    "total_picks": 10,
-    "evaluated_picks": 5,
-    "win_rate": 40.0,
-    "avg_return": 0.27,
+    "total_days": 3,
+    "total_picks": 15,
+    "evaluated_picks": 10,
+    "win_rate": 10.0,
+    "avg_return": -2.8,
     "win_rate_5d": null,
     "avg_return_5d": null,
     "win_rate_10d": null,
     "avg_return_10d": null,
     "target_hit_count": 0,
-    "stop_hit_count": 0,
+    "stop_hit_count": 4,
     "by_setup": {
+      "回踩": {
+        "count": 9,
+        "win_rate": 11.1,
+        "avg_return": -2.94
+      },
+      "收斂待破": {
+        "count": 8,
+        "win_rate": 0.0,
+        "avg_return": -3.33
+      },
       "口袋支點": {
         "count": 2,
         "win_rate": 50.0,
-        "avg_return": 1.12
+        "avg_return": -0.67
       },
       "放量突破": {
         "count": 1,
         "win_rate": 0.0,
-        "avg_return": -0.41
-      },
-      "回踩": {
-        "count": 4,
-        "win_rate": 50.0,
-        "avg_return": 0.44
-      },
-      "收斂待破": {
-        "count": 3,
-        "win_rate": 33.3,
-        "avg_return": -0.31
+        "avg_return": -1.54
       },
       "極致量縮": {
         "count": 1,
         "win_rate": 0.0,
-        "avg_return": -0.4
+        "avg_return": -2.71
       }
     }
   },
   "records": [
     {
+      "market_date": "2026-12-10",
+      "market_regime": "closed",
+      "last_tracked_date": "2026-12-10",
+      "picks": [
+        {
+          "watch_rank": 1,
+          "ticker": "VRSN",
+          "sector": "科技資訊",
+          "setup_tag": "回踩·收斂待破·極致量縮",
+          "acc_dist": "A",
+          "entry_price": 321.97,
+          "stop_loss": 312.85,
+          "target_price": 344.41,
+          "rr_ratio": 2.5,
+          "latest_price": 321.97,
+          "return_pct": 0.0,
+          "max_return_pct": 0.0,
+          "days_held": 0,
+          "return_5d": null,
+          "return_10d": null,
+          "status": "OPEN"
+        },
+        {
+          "watch_rank": 2,
+          "ticker": "YUM",
+          "sector": "可選消費",
+          "setup_tag": "回踩·收斂待破",
+          "acc_dist": "A",
+          "entry_price": 167.96,
+          "stop_loss": 160.93,
+          "target_price": 182.24,
+          "rr_ratio": 2.0,
+          "latest_price": 167.96,
+          "return_pct": 0.0,
+          "max_return_pct": 0.0,
+          "days_held": 0,
+          "return_5d": null,
+          "return_10d": null,
+          "status": "OPEN"
+        },
+        {
+          "watch_rank": 3,
+          "ticker": "HON",
+          "sector": "工業製造",
+          "setup_tag": "回踩",
+          "acc_dist": "B",
+          "entry_price": 227.16,
+          "stop_loss": 221.92,
+          "target_price": 240.6,
+          "rr_ratio": 2.6,
+          "latest_price": 227.16,
+          "return_pct": 0.0,
+          "max_return_pct": 0.0,
+          "days_held": 0,
+          "return_5d": null,
+          "return_10d": null,
+          "status": "OPEN"
+        },
+        {
+          "watch_rank": 4,
+          "ticker": "CME",
+          "sector": "金融銀行",
+          "setup_tag": "回踩·收斂待破",
+          "acc_dist": "B",
+          "entry_price": 320.43,
+          "stop_loss": 309.18,
+          "target_price": 346.06,
+          "rr_ratio": 2.3,
+          "latest_price": 320.43,
+          "return_pct": 0.0,
+          "max_return_pct": 0.0,
+          "days_held": 0,
+          "return_5d": null,
+          "return_10d": null,
+          "status": "OPEN"
+        },
+        {
+          "watch_rank": 5,
+          "ticker": "DPZ",
+          "sector": "可選消費",
+          "setup_tag": "回踩·收斂待破",
+          "acc_dist": "B",
+          "entry_price": 366.04,
+          "stop_loss": 347.25,
+          "target_price": 406.86,
+          "rr_ratio": 2.2,
+          "latest_price": 366.04,
+          "return_pct": 0.0,
+          "max_return_pct": 0.0,
+          "days_held": 0,
+          "return_5d": null,
+          "return_10d": null,
+          "status": "OPEN"
+        }
+      ]
+    },
+    {
       "market_date": "2026-12-09",
       "market_regime": "closed",
-      "last_tracked_date": "2026-12-09",
+      "last_tracked_date": "2026-12-10",
       "picks": [
         {
           "watch_rank": 1,
@@ -56,13 +153,13 @@
           "stop_loss": 110.33,
           "target_price": 121.62,
           "rr_ratio": 2.3,
-          "latest_price": 113.8,
-          "return_pct": 0.0,
+          "latest_price": 109.23,
+          "return_pct": -4.02,
           "max_return_pct": 0.0,
-          "days_held": 0,
+          "days_held": 1,
           "return_5d": null,
           "return_10d": null,
-          "status": "OPEN"
+          "status": "STOP_HIT"
         },
         {
           "watch_rank": 2,
@@ -74,13 +171,13 @@
           "stop_loss": 65.44,
           "target_price": 69.6,
           "rr_ratio": 1.8,
-          "latest_price": 66.92,
-          "return_pct": 0.0,
+          "latest_price": 63.95,
+          "return_pct": -4.44,
           "max_return_pct": 0.0,
-          "days_held": 0,
+          "days_held": 1,
           "return_5d": null,
           "return_10d": null,
-          "status": "OPEN"
+          "status": "STOP_HIT"
         },
         {
           "watch_rank": 3,
@@ -92,13 +189,13 @@
           "stop_loss": 200.14,
           "target_price": 247.65,
           "rr_ratio": 4.6,
-          "latest_price": 208.56,
-          "return_pct": 0.0,
+          "latest_price": 196.28,
+          "return_pct": -5.89,
           "max_return_pct": 0.0,
-          "days_held": 0,
+          "days_held": 1,
           "return_5d": null,
           "return_10d": null,
-          "status": "OPEN"
+          "status": "STOP_HIT"
         },
         {
           "watch_rank": 4,
@@ -110,10 +207,10 @@
           "stop_loss": 633.45,
           "target_price": 726.82,
           "rr_ratio": 2.2,
-          "latest_price": 662.56,
-          "return_pct": 0.0,
+          "latest_price": 647.19,
+          "return_pct": -2.32,
           "max_return_pct": 0.0,
-          "days_held": 0,
+          "days_held": 1,
           "return_5d": null,
           "return_10d": null,
           "status": "OPEN"
@@ -128,10 +225,10 @@
           "stop_loss": 194.96,
           "target_price": 225.81,
           "rr_ratio": 1.9,
-          "latest_price": 205.62,
-          "return_pct": 0.0,
+          "latest_price": 204.72,
+          "return_pct": -0.44,
           "max_return_pct": 0.0,
-          "days_held": 0,
+          "days_held": 1,
           "return_5d": null,
           "return_10d": null,
           "status": "OPEN"
@@ -141,7 +238,7 @@
     {
       "market_date": "2026-12-08",
       "market_regime": "closed",
-      "last_tracked_date": "2026-12-09",
+      "last_tracked_date": "2026-12-10",
       "picks": [
         {
           "watch_rank": 1,
@@ -153,10 +250,10 @@
           "stop_loss": 87.77,
           "target_price": 105.12,
           "rr_ratio": 2.0,
-          "latest_price": 93.21,
-          "return_pct": -0.41,
+          "latest_price": 92.15,
+          "return_pct": -1.54,
           "max_return_pct": 0.0,
-          "days_held": 1,
+          "days_held": 2,
           "return_5d": null,
           "return_10d": null,
           "status": "OPEN"
@@ -171,10 +268,10 @@
           "stop_loss": 112.96,
           "target_price": 125.25,
           "rr_ratio": 2.0,
-          "latest_price": 120.2,
-          "return_pct": 2.66,
+          "latest_price": 117.33,
+          "return_pct": 0.21,
           "max_return_pct": 2.66,
-          "days_held": 1,
+          "days_held": 2,
           "return_5d": null,
           "return_10d": null,
           "status": "OPEN"
@@ -189,10 +286,10 @@
           "stop_loss": 633.07,
           "target_price": 729.46,
           "rr_ratio": 2.0,
-          "latest_price": 662.56,
-          "return_pct": -0.4,
+          "latest_price": 647.19,
+          "return_pct": -2.71,
           "max_return_pct": 0.0,
-          "days_held": 1,
+          "days_held": 2,
           "return_5d": null,
           "return_10d": null,
           "status": "OPEN"
@@ -207,13 +304,13 @@
           "stop_loss": 110.11,
           "target_price": 122.37,
           "rr_ratio": 1.8,
-          "latest_price": 113.8,
-          "return_pct": -0.65,
+          "latest_price": 109.23,
+          "return_pct": -4.64,
           "max_return_pct": 0.0,
-          "days_held": 1,
+          "days_held": 2,
           "return_5d": null,
           "return_10d": null,
-          "status": "OPEN"
+          "status": "STOP_HIT"
         },
         {
           "watch_rank": 5,
@@ -225,10 +322,10 @@
           "stop_loss": 1418.77,
           "target_price": 1539.38,
           "rr_ratio": 1.9,
-          "latest_price": 1462.24,
-          "return_pct": 0.13,
+          "latest_price": 1428.65,
+          "return_pct": -2.17,
           "max_return_pct": 0.13,
-          "days_held": 1,
+          "days_held": 2,
           "return_5d": null,
           "return_10d": null,
           "status": "OPEN"
