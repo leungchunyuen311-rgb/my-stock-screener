@@ -1214,7 +1214,7 @@
         const isHalfRegime = marketInfo && marketInfo.regime === 'half';
         let reason = '';
         if (s.setup_tag.includes('口袋支點')) {
-          reason = `🔥 口袋支點搶籌，買盤超越近 10 日最大陰燭量（籌碼 ${s.acc_dist} 級）。`;
+          reason = `🔥 口袋支點搶籌，買盤超越近 9 日最大陰燭量（籌碼 ${s.acc_dist} 級）。`;
         } else if (s.setup_tag.includes('極致量縮')) {
           reason = `💧 VDU 極致縮量，20MA 回踩收斂，浮額鎖定（籌碼 ${s.acc_dist} 級）。`;
         } else if (s.setup_tag.includes('回踩') && s.setup_tag.includes('收斂')) {
