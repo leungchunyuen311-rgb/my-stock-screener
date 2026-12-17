@@ -434,13 +434,21 @@ def compute_spy_regime(spy_close: pd.Series) -> dict:
         spy_close = spy_close.iloc[:, 0]
     spy_close = spy_close.dropna()
     price = float(spy_close.iloc[-1])
+    prev_price = float(spy_close.iloc[-2]) if len(spy_close) >= 2 else price
+    daily_change_pct = round(((price - prev_price) / prev_price) * 100, 2) if prev_price else 0.0
     sma20 = float(spy_close.rolling(20).mean().iloc[-1])
+    sma50 = (
+        float(spy_close.rolling(50).mean().iloc[-1])
+        if len(spy_close) >= 50
+        else float(spy_close.mean())
+    )
     sma200 = (
         float(spy_close.rolling(200).mean().iloc[-1])
         if len(spy_close) >= 200
         else float(spy_close.mean())
     )
     d20 = round(((price - sma20) / sma20) * 100, 1) if sma20 else 0.0
+    d50 = round(((price - sma50) / sma50) * 100, 1) if sma50 else 0.0
     d200 = round(((price - sma200) / sma200) * 100, 1) if sma200 else 0.0
 
     if price > sma200 and d20 > -3:
@@ -453,12 +461,23 @@ def compute_spy_regime(spy_close: pd.Series) -> dict:
     return {
         'ticker': 'SPY',
         'price': round(price, 2),
+        'sma50': round(sma50, 2),
         'sma200': round(sma200, 2),
         'd20': d20,
+        'd50': d50,
         'd200': d200,
+        'daily_change_pct': daily_change_pct,
+        'above_sma50': bool(price > sma50),
         'above_sma200': bool(price > sma200),
         'regime': regime,
         'regime_label': label,
+        # 半倉試注子狀態預設值，由 apply_probe_state() 喺廣度計完之後填入
+        'probe_active': False,
+        'probe_label': None,
+        'probe_signals': {},
+        'probe_signal_count': 0,
+        'probe_candidate': None,
+        'probe_guidance': None,
     }
 
 
@@ -800,6 +819,87 @@ def update_history_picks(
 
 
 # ---------------------------------------------------------------------------
+# 半倉試注 (Probe) 子狀態：閘門關但出現反轉跡象時嘅有限試注
+# ---------------------------------------------------------------------------
+# 規則（2026-12-18 加入）：regime 本身唔變（開/半倉/關照舊以 SPY vs 200MA 定）。
+# 當 regime == 'closed'（SPY 低於 200MA），以下三個反轉訊號至少兩個同時成立，
+# 先觸發「半倉試注」子狀態：
+#   A. SPY 企返上 50MA（above_sma50）
+#   B. 市場廣度轉強：上升股票多過下跌股票，且 >=50% 股票企上 20MA
+#   C. SPY 單日升幅 >= +1.5%
+# 觸發後指引：只用正常注碼 1/4 至 1/2、只揀 TOP 5 入面結構最完整嗰隻
+# （filter_status == '確認' 優先，其次籌碼級別，再其次綜合分）、
+# 止蝕照系統位唔放寬、試注跌穿止蝕就停手唔加注溝淡。
+# 冇「確認」候選時 probe_candidate 為 None，即係觸發咗都冇得試注。
+# 注意：試注只係介面指引，唔會改 futu_signals 嘅 allow_new_entries / position_scale，
+# 唔會自動落單。
+PROBE_MIN_SIGNALS = 2
+PROBE_BREADTH_ABOVE_20MA_MIN_PCT = 50.0
+PROBE_SPY_DAILY_CHANGE_MIN_PCT = 1.5
+PROBE_POSITION_SCALE_MIN = 0.25
+PROBE_POSITION_SCALE_MAX = 0.5
+
+
+def apply_probe_state(market: dict, breadth: dict, raw_list: list[dict]) -> dict:
+    """喺廣度計完之後，判斷半倉試注子狀態並寫入 market dict（原地修改並回傳）。"""
+    signals = {
+        'spy_above_sma50': bool(market.get('above_sma50')),
+        'breadth_strong': bool(
+            breadth
+            and int(breadth.get('up_count') or 0) > int(breadth.get('down_count') or 0)
+            and float(breadth.get('above_20ma_pct') or 0) >= PROBE_BREADTH_ABOVE_20MA_MIN_PCT
+        ),
+        'spy_big_up_day': bool(
+            float(market.get('daily_change_pct') or 0) >= PROBE_SPY_DAILY_CHANGE_MIN_PCT
+        ),
+    }
+    signal_count = sum(1 for v in signals.values() if v)
+    probe_active = market.get('regime') == 'closed' and signal_count >= PROBE_MIN_SIGNALS
+
+    candidate = None
+    if probe_active:
+        top5 = [x for x in raw_list if x.get('watch_rank') is not None]
+        confirmed = [x for x in top5 if x.get('filter_status') == '確認']
+        if confirmed:
+            best = min(
+                confirmed,
+                key=lambda x: (
+                    CHIP_ORDER.get(x.get('acc_dist', 'C'), 9),
+                    -float(x.get('score') or 0),
+                    x.get('ticker') or '',
+                ),
+            )
+            candidate = {
+                'ticker': best.get('ticker'),
+                'watch_rank': best.get('watch_rank'),
+                'price': best.get('price'),
+                'support': best.get('support'),
+                'stop_loss': best.get('stop_loss'),
+                'resistance': best.get('resistance'),
+                'rr_ratio': best.get('rr_ratio'),
+                'acc_dist': best.get('acc_dist'),
+                'setup_tag': best.get('setup_tag'),
+                'score': best.get('score'),
+            }
+
+    market['probe_active'] = probe_active
+    market['probe_label'] = '半倉試注' if probe_active else None
+    market['probe_signals'] = signals
+    market['probe_signal_count'] = signal_count
+    market['probe_candidate'] = candidate
+    market['probe_guidance'] = (
+        {
+            'position_scale_min': PROBE_POSITION_SCALE_MIN,
+            'position_scale_max': PROBE_POSITION_SCALE_MAX,
+            'rule': '只用正常注碼 1/4 至 1/2，只揀試注候選一隻，止蝕照系統位唔放寬，跌穿止蝕停手唔加注。',
+        }
+        if probe_active
+        else None
+    )
+    return market
+
+
+# ---------------------------------------------------------------------------
 # 富途 OpenAPI 自動交易訊號匯出 (futu_signals.json)
 # ---------------------------------------------------------------------------
 
@@ -855,6 +955,10 @@ def build_futu_signals(
         'market_regime_label': market.get('regime_label', '半倉'),
         'position_scale': position_scale,
         'allow_new_entries': position_scale > 0,
+        # 半倉試注只作資訊顯示：唔改 position_scale / allow_new_entries，唔自動落單
+        'probe_active': bool(market.get('probe_active')),
+        'probe_candidate': market.get('probe_candidate'),
+        'probe_guidance': market.get('probe_guidance'),
         'signals': signals,
     }
 
@@ -1226,6 +1330,7 @@ def main():
 
     # 第四輪：計算市場廣度、板塊輪動、歷史戰績與富途訊號
     breadth, sector_rotation = compute_market_breadth_and_sectors(raw_list)
+    apply_probe_state(market, breadth, raw_list)
 
     payload = {
         'schema_version': SCHEMA_VERSION,
@@ -1246,7 +1351,8 @@ def main():
     n_elig = sum(1 for x in raw_list if x.get('eligible'))
     n_watch = sum(1 for x in raw_list if x.get('watch_rank'))
     print(
-        f'\n[完成] 交易日={market_date} | 大市閘={market.get("regime_label")} | '
+        f'\n[完成] 交易日={market_date} | 大市閘={market.get("regime_label")}'
+        f'{"+半倉試注" if market.get("probe_active") else ""} | '
         f'20MA廣度={breadth.get("above_20ma_pct")}% | '
         f'共解析股票={len(raw_list)} 隻 | eligible={n_elig} | TOP5={n_watch}'
     )

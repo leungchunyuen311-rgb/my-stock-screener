@@ -526,6 +526,7 @@
           <span class="text-slate-400 font-bold text-[10px] uppercase tracking-wider">大市閘</span>
           <span id="market-regime" class="px-2.5 py-0.5 rounded-md font-black tracking-wide bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs">大市：—</span>
           <span id="market-detail" class="font-mono text-slate-500 dark:text-slate-400 text-[11px]">SPY —</span>
+          <span id="probe-badge" class="hidden px-2 py-0.5 rounded bg-orange-500/20 text-orange-300 border border-orange-500/40 font-bold text-[10px]">🧪 半倉試注</span>
           <span id="market-date-badge" class="hidden px-2 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 font-mono text-[10px]">美股收市 —</span>
         </div>
         <div class="flex items-center gap-2 text-[11px] font-mono flex-wrap">
@@ -926,6 +927,7 @@
           <p>• <b class="text-emerald-400">開</b>：SPY &gt; 200MA 且 D20 &gt; −3%，順勢交易環境。</p>
           <p>• <b class="text-amber-400">半倉</b>：SPY 高於 200MA 但 D20 ≤ −3%（回踩 20MA），控制槓桿與倉位。</p>
           <p>• <b class="text-rose-400">關</b>：SPY 跌破 200MA 年線，系統性風險規避，停止建立多頭新倉。</p>
+          <p>• <b class="text-orange-400">關＋半倉試注</b>：閘門關嘅前提下，三個反轉訊號至少兩個同時成立先觸發——(1) SPY 企返上 50MA；(2) 市場廣度轉強（上升股票多過下跌股票，且 ≥50% 股票企上 20MA）；(3) SPY 單日升 ≥ +1.5%。觸發後只容許用正常注碼 1/4 至 1/2、只揀 TOP 5 入面結構最完整嗰隻（「確認」狀態優先，其次籌碼級別，再其次綜合分，介面會標明試注候選）、止蝕照系統位唔放寬、跌穿止蝕停手唔加注溝淡。冇「確認」候選就唔試注。SPY 企返上 200MA、閘門正式開，先恢復正常注碼。</p>
         </div>
         <div class="space-y-1">
           <b class="text-slate-900 dark:text-white">🔥 今日核心推薦 TOP 5（五重國際量化漏斗）：</b>
@@ -1212,6 +1214,8 @@
         
         const isClosedRegime = marketInfo && marketInfo.regime === 'closed';
         const isHalfRegime = marketInfo && marketInfo.regime === 'half';
+        const probeCandidate = (marketInfo && marketInfo.probe_active) ? marketInfo.probe_candidate : null;
+        const isProbeCandidate = !!(probeCandidate && probeCandidate.ticker === s.ticker);
         let reason = '';
         if (s.setup_tag.includes('口袋支點')) {
           reason = `🔥 口袋支點搶籌，買盤超越近 9 日最大陰燭量（籌碼 ${s.acc_dist} 級）。`;
@@ -1250,6 +1254,7 @@
             <div class="flex items-center gap-1 flex-wrap text-[10px]">
               <span class="px-1.5 py-0.2 rounded font-mono font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">籌碼 ${s.acc_dist}</span>
               <span class="px-1.5 py-0.2 rounded font-medium bg-slate-800 text-slate-300 border border-slate-700/60">${s.setup_tag}</span>
+              ${isProbeCandidate ? '<span class="px-1.5 py-0.2 rounded font-bold bg-orange-500/20 text-orange-300 border border-orange-500/40">🧪 試注候選</span>' : ''}
               ${getEventBadgeHtml(s)}
             </div>
 
@@ -1262,7 +1267,7 @@
           <!-- 操盤點位微網格 -->
           <div class="pt-2 border-t border-slate-700/50 space-y-1.5">
             <div class="px-2 py-1 rounded-lg ${isClosedRegime ? 'bg-slate-800/80 border border-slate-700' : 'bg-emerald-500/10 border border-emerald-500/25'} flex items-center justify-between text-[10px] font-mono">
-              <span class="text-slate-400 font-sans">${isClosedRegime ? '👀 觀察參考位' : (isHalfRegime ? '🎯 半倉買入區' : '🎯 建議買入區')}</span>
+              <span class="text-slate-400 font-sans">${isProbeCandidate ? '🧪 試注區 (注碼 1/4–1/2)' : (isClosedRegime ? '👀 觀察參考位' : (isHalfRegime ? '🎯 半倉買入區' : '🎯 建議買入區'))}</span>
               <b class="${isClosedRegime ? 'text-slate-300' : 'text-emerald-400'}">$${s.support} ～ $${s.price}</b>
             </div>
             <div class="grid grid-cols-3 gap-1 text-[10px] font-mono text-center bg-slate-900/60 p-1.5 rounded-xl border border-slate-800/80">
@@ -1436,7 +1441,24 @@
       const top5Sub = document.getElementById('top5-subtitle-text');
       const top5Pill = document.getElementById('top5-pill-badge');
 
-      if (m.regime === 'closed') {
+      const probeBadge = document.getElementById('probe-badge');
+      if (probeBadge) probeBadge.classList.toggle('hidden', !m.probe_active);
+      if (m.regime === 'closed' && m.probe_active) {
+        const cand = m.probe_candidate;
+        if (atBadge) {
+          atBadge.textContent = '🧪 半倉試注：只用正常注碼 1/4–1/2' + (cand ? '，候選 ' + cand.ticker : '，暫無確認候選');
+          atBadge.className = 'px-2 py-1 rounded-lg bg-orange-500/15 text-orange-300 border border-orange-500/40 font-sans text-[10px] font-bold';
+        }
+        if (top5Sec) {
+          top5Sec.classList.remove('border-amber-500/25');
+          top5Sec.classList.add('border-orange-500/50');
+        }
+        if (top5Title) top5Title.textContent = '🧪 大市關閘＋半倉試注 · 只試一隻';
+        if (top5Sub) top5Sub.textContent = cand
+          ? ('反轉訊號成立 ' + (m.probe_signal_count || 0) + '/3：只用正常注碼 1/4 至 1/2 試注候選 ' + cand.ticker + '，止蝕 $' + cand.stop_loss + ' 照系統位唔放寬，跌穿停手唔加注；其餘 TOP 5 只作觀察')
+          : '反轉訊號成立，但 TOP 5 暫無「確認」候選，唔試注，全部只作觀察';
+        if (top5Pill) top5Pill.className = 'px-1.5 py-0.2 rounded text-[10px] font-mono font-bold bg-orange-500/20 text-orange-300 border border-orange-500/40';
+      } else if (m.regime === 'closed') {
         if (atBadge) {
           atBadge.textContent = '🤖 自動交易：暫停開倉 (倉位 0%)';
           atBadge.className = 'px-2 py-1 rounded-lg bg-rose-500/15 text-rose-300 border border-rose-500/40 font-sans text-[10px] font-bold';
