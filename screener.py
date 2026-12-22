@@ -15,6 +15,19 @@ import os
 import sys
 from typing import Dict, List, Tuple, Any
 
+from screener_io import (
+    atomic_write_json,
+    build_status_payload,
+    compute_us_market_close_status,
+    count_weekdays_between,
+    is_date_regression,
+    load_json_safe,
+    parse_iso_date,
+    save_daily_snapshot,
+    save_ohlc_shards,
+    validate_payload,
+)
+
 try:
     import pandas as pd
 except ImportError:
@@ -25,7 +38,7 @@ try:
 except ImportError:
     yf = None
 
-SCHEMA_VERSION = '2.0'
+SCHEMA_VERSION = '2.1'
 
 # 核心巨型權重
 MEGA_BLUE_CHIPS = {
@@ -73,6 +86,7 @@ GICS_CN = {
 }
 
 GICS_MAP: dict[str, str] = {}
+COMPANY_NAME_MAP: dict[str, str] = {}
 
 CHIP_ORDER = {'A': 0, 'B': 1, 'C': 2, 'D': 3, 'E': 4}
 
@@ -84,8 +98,16 @@ def get_sector(ticker: str) -> str:
     return GICS_MAP.get(ticker, '綜合 / 其他')
 
 
+def get_gics_sector(ticker: str) -> str:
+    return GICS_MAP.get(ticker, '綜合 / 其他')
+
+
+def get_company_name(ticker: str) -> str:
+    return COMPANY_NAME_MAP.get(ticker, ticker)
+
+
 def get_sp500_tickers() -> list[str]:
-    global GICS_MAP
+    global GICS_MAP, COMPANY_NAME_MAP
     try:
         print('正在下載 S&P 500 最新成分股名單...')
         url = 'https://raw.githubusercontent.com/datasets/s-and-p-500-companies/master/data/constituents.csv'
@@ -93,7 +115,10 @@ def get_sp500_tickers() -> list[str]:
         for _, row in df.iterrows():
             sym = str(row['Symbol']).replace('.', '-')
             gics = str(row.get('GICS Sector', '綜合 / 其他'))
+            sec_name = str(row.get('Security', '') or '').strip()
             GICS_MAP[sym] = GICS_CN.get(gics, gics)
+            if sec_name and sec_name.lower() != 'nan':
+                COMPANY_NAME_MAP[sym] = sec_name
         return [str(t).replace('.', '-') for t in df['Symbol'].tolist()]
     except Exception as e:
         print(f'下載名單失敗，使用核心備用名單: {e}')
@@ -146,16 +171,23 @@ def extract_ticker_df(data: pd.DataFrame, ticker: str, total_tickers: int) -> pd
 
 
 def compute_rsi(series: pd.Series, period: int = 14) -> float:
+    """標準 Wilder's Smoothing RSI(14)，與 TradingView / 富途數值一致"""
     try:
-        delta = series.diff()
-        gain = delta.clip(lower=0)
-        loss = -delta.clip(upper=0)
-        avg_gain = gain.rolling(window=period, min_periods=period).mean()
-        avg_loss = loss.rolling(window=period, min_periods=period).mean()
-        rs = avg_gain / avg_loss
-        rsi = 100 - (100 / (1 + rs))
-        val = rsi.iloc[-1]
-        return round(float(val), 1) if not pd.isna(val) else 50.0
+        s = series.dropna().astype(float)
+        if len(s) < period + 1:
+            return 50.0
+        delta = s.diff()
+        gain = delta.clip(lower=0.0)
+        loss = -delta.clip(upper=0.0)
+        avg_gain = gain.ewm(alpha=1.0 / period, min_periods=period, adjust=False).mean()
+        avg_loss = loss.ewm(alpha=1.0 / period, min_periods=period, adjust=False).mean()
+        last_gain = float(avg_gain.iloc[-1])
+        last_loss = float(avg_loss.iloc[-1])
+        if last_loss == 0.0:
+            return 50.0 if last_gain == 0.0 else 100.0
+        rs = last_gain / last_loss
+        rsi = 100.0 - (100.0 / (1.0 + rs))
+        return round(float(rsi), 1) if not pd.isna(rsi) else 50.0
     except Exception:
         return 50.0
 
@@ -267,14 +299,14 @@ def determine_advanced_metrics(
     else:
         filter_status = '觀望'
 
-    if d200 >= 5.0 and (-4.0 <= d20 <= 4.0) and event == 'Clear':
-        setup = 'W Wheel'
+    if d200 >= 20.0 and (1.0 <= d20 <= 6.0) and event == 'Clear':
+        setup = 'Z ZEBRA'
     elif d200 >= 15.0 and (-3.0 <= d20 <= 4.0) and event == 'Clear':
         setup = 'L LEAPS'
     elif d200 >= 10.0 and (-3.5 <= d20 <= 2.5) and event == 'Clear':
         setup = 'P PMCC'
-    elif d200 >= 20.0 and (1.0 <= d20 <= 6.0) and event == 'Clear':
-        setup = 'Z ZEBRA'
+    elif d200 >= 5.0 and (-4.0 <= d20 <= 4.0) and event == 'Clear':
+        setup = 'W Wheel'
     else:
         setup = '—'
 
@@ -500,7 +532,7 @@ def evaluate_eligibility(item: dict) -> tuple[bool, str]:
         return False, ''
     if d200 < -4:
         return False, ''
-    if not (d20 < 12 and rsi < 75):
+    if not (d20 < 12 and rsi < 73.0):
         return False, ''
     if rr_ratio < 1.8:
         return False, ''
@@ -614,10 +646,52 @@ def apply_watchlist_layer(raw_list: list[dict], market: dict) -> None:
 # 市場廣度與板塊輪動統計 (Market Breadth & Sector Rotation)
 # ---------------------------------------------------------------------------
 
-def compute_market_breadth_and_sectors(raw_list: list[dict]) -> tuple[dict, list[dict]]:
+def _build_sector_rotation(raw_list: list[dict], field: str, spy_ret_20d: float = 0.0) -> list[dict]:
+    sec_map: dict[str, list[dict]] = defaultdict(list)
+    for x in raw_list:
+        sec_map[x.get(field) or '綜合 / 其他'].append(x)
+
+    rotation = []
+    for sec, members in sec_map.items():
+        n = len(members)
+        if n == 0:
+            continue
+        avg_chg = round(sum(float(m.get('daily_change') or 0) for m in members) / n, 2)
+        ab_pct = round(sum(1 for m in members if m.get('acc_dist') in ('A', 'B')) / n * 100, 1)
+        a20_pct = round(sum(1 for m in members if float(m.get('d20') or 0) >= 0) / n * 100, 1)
+        a50_pct = round(sum(1 for m in members if float(m.get('d50') or 0) >= 0) / n * 100, 1)
+        a200_pct = round(sum(1 for m in members if float(m.get('d200') or 0) >= 0) / n * 100, 1)
+        mom_5d_vals = [float(m['ret_5d']) for m in members if m.get('ret_5d') is not None]
+        ret_20d_vals = [float(m['ret_20d']) for m in members if m.get('ret_20d') is not None]
+        avg_5d = round(sum(mom_5d_vals) / len(mom_5d_vals), 2) if mom_5d_vals else avg_chg
+        avg_20d = round(sum(ret_20d_vals) / len(ret_20d_vals), 2) if ret_20d_vals else 0.0
+        rs_20d = round(avg_20d - spy_ret_20d, 2)
+        leaders = sorted(members, key=lambda m: float(m.get('score') or 0), reverse=True)[:3]
+        rotation.append({
+            'sector': sec,
+            'count': n,
+            'avg_change': avg_chg,
+            'ab_pct': ab_pct,
+            'above_20ma_pct': a20_pct,
+            'above_50ma_pct': a50_pct,
+            'above_200ma_pct': a200_pct,
+            'momentum_5d': avg_5d,
+            'avg_ret_20d': avg_20d,
+            'rs_vs_spy_20d': rs_20d,
+            'top_tickers': [m.get('ticker') for m in leaders if m.get('ticker')],
+        })
+
+    rotation.sort(key=lambda s: (s['avg_change'], s['ab_pct']), reverse=True)
+    return rotation
+
+
+def compute_market_breadth_and_sectors(
+    raw_list: list[dict],
+    spy_ret_20d: float = 0.0,
+) -> tuple[dict, list[dict], list[dict]]:
     total = len(raw_list)
     if total == 0:
-        return {}, []
+        return {}, [], []
 
     above_20 = sum(1 for x in raw_list if float(x.get('d20') or 0) >= 0)
     above_50 = sum(1 for x in raw_list if float(x.get('d50') or 0) >= 0)
@@ -636,28 +710,9 @@ def compute_market_breadth_and_sectors(raw_list: list[dict]) -> tuple[dict, list
         'acc_ab_count': acc_ab,
     }
 
-    sec_map: dict[str, list[dict]] = defaultdict(list)
-    for x in raw_list:
-        sec_map[x.get('sector') or '綜合 / 其他'].append(x)
-
-    sector_rotation = []
-    for sec, members in sec_map.items():
-        n = len(members)
-        if n == 0:
-            continue
-        avg_chg = round(sum(float(m.get('daily_change') or 0) for m in members) / n, 2)
-        ab_pct = round(sum(1 for m in members if m.get('acc_dist') in ('A', 'B')) / n * 100, 1)
-        a20_pct = round(sum(1 for m in members if float(m.get('d20') or 0) >= 0) / n * 100, 1)
-        sector_rotation.append({
-            'sector': sec,
-            'count': n,
-            'avg_change': avg_chg,
-            'ab_pct': ab_pct,
-            'above_20ma_pct': a20_pct,
-        })
-
-    sector_rotation.sort(key=lambda s: (s['avg_change'], s['ab_pct']), reverse=True)
-    return breadth, sector_rotation
+    sector_rotation = _build_sector_rotation(raw_list, 'sector', spy_ret_20d)
+    gics_sector_rotation = _build_sector_rotation(raw_list, 'gics_sector', spy_ret_20d)
+    return breadth, sector_rotation, gics_sector_rotation
 
 
 # ---------------------------------------------------------------------------
@@ -685,11 +740,19 @@ def update_history_picks(
 
     records: list[dict] = history.get('records', [])
 
-    # 1. 更新歷史記錄的最新價格與狀態
+    # 1. 更新歷史記錄的最新價格與狀態（嚴格單調遞增：防止舊日期回退重複累加 days_held）
+    cur_md = parse_iso_date(market_date)
     for rec in records:
-        if rec.get('market_date') == market_date:
+        rec_md_str = rec.get('market_date') or ''
+        rec_md = parse_iso_date(rec_md_str)
+        if rec_md_str == market_date or (cur_md and rec_md and cur_md <= rec_md):
             continue
-        is_new_day = rec.get('last_tracked_date') != market_date
+        last_tracked_str = rec.get('last_tracked_date') or rec_md_str
+        last_md = parse_iso_date(last_tracked_str)
+        if cur_md and last_md and cur_md <= last_md:
+            # 遇到較舊交易日，跳過避免污染回報與持有天數
+            continue
+        true_days_held = count_weekdays_between(rec_md_str, market_date)
         for p in rec.get('picks', []):
             cur = price_map.get(p['ticker'])
             if not cur:
@@ -702,19 +765,17 @@ def update_history_picks(
             p['latest_price'] = latest_price
             p['return_pct'] = ret_pct
             p['max_return_pct'] = round(max(float(p.get('max_return_pct', ret_pct)), ret_pct), 2)
-            if is_new_day:
-                p['days_held'] = int(p.get('days_held', 0)) + 1
-            if p.get('days_held') == 5 and p.get('return_5d') is None:
+            p['days_held'] = true_days_held
+            if p.get('days_held') >= 5 and p.get('return_5d') is None:
                 p['return_5d'] = ret_pct
-            if p.get('days_held') == 10 and p.get('return_10d') is None:
+            if p.get('days_held') >= 10 and p.get('return_10d') is None:
                 p['return_10d'] = ret_pct
             if p.get('status', 'OPEN') == 'OPEN':
                 if latest_price >= float(p.get('target_price', 1e9)):
                     p['status'] = 'TARGET_HIT'
                 elif latest_price <= float(p.get('stop_loss', 0)):
                     p['status'] = 'STOP_HIT'
-        if is_new_day:
-            rec['last_tracked_date'] = market_date
+        rec['last_tracked_date'] = market_date
 
     # 2. 寫入或更新今日 Top 5 記錄
     top5 = sorted(
@@ -813,8 +874,7 @@ def update_history_picks(
         'records': records,
     }
 
-    with open(history_path, 'w', encoding='utf-8') as f:
-        json.dump(history, f, ensure_ascii=False, indent=2)
+    atomic_write_json(history_path, history, indent=2)
     return history
 
 
@@ -962,12 +1022,11 @@ def build_futu_signals(
         'signals': signals,
     }
 
-    with open(output_path, 'w', encoding='utf-8') as f:
-        json.dump(payload, f, ensure_ascii=False, indent=2)
+    atomic_write_json(output_path, payload, indent=2)
     return payload
 
 
-def fetch_spy_market() -> tuple[dict, str]:
+def fetch_spy_market() -> tuple[dict, str, pd.DataFrame | None]:
     print('正在下載 SPY 大市閘數據...')
     if yf is None:
         raise RuntimeError('yfinance not installed')
@@ -979,22 +1038,105 @@ def fetch_spy_market() -> tuple[dict, str]:
         auto_adjust=True,
         progress=False,
     )
-    if isinstance(spy_data.columns, pd.MultiIndex):
-        if 'Close' in spy_data.columns.get_level_values(0):
-            close_s = spy_data['Close']
-        elif 'Close' in spy_data.columns.get_level_values(1):
-            close_s = spy_data.xs('Close', axis=1, level=1)
-        else:
-            close_s = spy_data.iloc[:, 0]
-        if isinstance(close_s, pd.DataFrame):
-            close_s = close_s.iloc[:, 0]
-    else:
-        close_s = spy_data['Close']
-    close_s = close_s.dropna()
-    if len(close_s) < 25:
+    spy_df = extract_ticker_df(spy_data, 'SPY', 1)
+    if spy_df is None or len(spy_df) < 25:
         raise RuntimeError('SPY data too short for SMA200/D20')
+    close_s = spy_df['Close'].dropna()
     mdate = close_s.index[-1].strftime('%Y-%m-%d') if hasattr(close_s.index[-1], 'strftime') else ''
-    return compute_spy_regime(close_s), mdate
+    return compute_spy_regime(close_s), mdate, spy_df
+
+
+def fetch_index_snapshot(symbol: str, label: str) -> dict | None:
+    """下載市場指數（如 Nasdaq ^IXIC、VIX ^VIX）最新點位與單日漲跌幅。"""
+    if yf is None:
+        return None
+    try:
+        data = yf.download(
+            tickers=symbol,
+            period='1mo',
+            interval='1d',
+            threads=False,
+            auto_adjust=False,
+            progress=False,
+        )
+        df = extract_ticker_df(data, symbol, 1)
+        if df is None or len(df) < 1:
+            return None
+        closes = df['Close'].dropna()
+        if len(closes) < 1:
+            return None
+        price = float(closes.iloc[-1])
+        prev = float(closes.iloc[-2]) if len(closes) >= 2 else price
+        chg_pct = round(((price - prev) / prev) * 100, 2) if prev else 0.0
+        chg_pts = round(price - prev, 2)
+        mdate = closes.index[-1].strftime('%Y-%m-%d') if hasattr(closes.index[-1], 'strftime') else ''
+        return {
+            'ticker': symbol,
+            'label': label,
+            'price': round(price, 2),
+            'change': chg_pts,
+            'daily_change_pct': chg_pct,
+            'date': mdate,
+        }
+    except Exception as e:
+        print(f'警告: 指數 {symbol} ({label}) 下載失敗: {e}')
+        return None
+
+
+def extract_ohlc_bars(df: pd.DataFrame, max_bars: int = 120) -> list[list[Any]]:
+    """提取近 max_bars 日精簡 OHLCV 陣列：[date, open, high, low, close, volume]"""
+    bars: list[list[Any]] = []
+    if df is None or df.empty or 'Close' not in df.columns:
+        return bars
+    tail = df.tail(max_bars)
+    has_open = 'Open' in tail.columns
+    has_high = 'High' in tail.columns
+    has_low = 'Low' in tail.columns
+    has_vol = 'Volume' in tail.columns
+    for idx, row in tail.iterrows():
+        c = row.get('Close')
+        if c is None or pd.isna(c):
+            continue
+        c_f = round(float(c), 2)
+        o_f = round(float(row['Open']), 2) if has_open and not pd.isna(row['Open']) else c_f
+        h_f = round(float(row['High']), 2) if has_high and not pd.isna(row['High']) else max(o_f, c_f)
+        l_f = round(float(row['Low']), 2) if has_low and not pd.isna(row['Low']) else min(o_f, c_f)
+        v_i = int(float(row['Volume'])) if has_vol and not pd.isna(row['Volume']) else 0
+        d_str = idx.strftime('%Y-%m-%d') if hasattr(idx, 'strftime') else str(idx)[:10]
+        bars.append([d_str, o_f, h_f, l_f, c_f, v_i])
+    return bars
+
+
+def _write_fallback_status(
+    prev_payload: dict | None,
+    checked_at_iso: str,
+    market_close: dict[str, str],
+    errors: list[str],
+    warnings: list[str],
+    cur_count: int = 0,
+) -> None:
+    prev_date = (prev_payload or {}).get('market_date', '') if isinstance(prev_payload, dict) else ''
+    prev_upd = (
+        (prev_payload or {}).get('updated_at_iso')
+        or (prev_payload or {}).get('updated_at')
+        or ''
+    ) if isinstance(prev_payload, dict) else ''
+    prev_count = len((prev_payload or {}).get('stocks') or []) if isinstance(prev_payload, dict) else 0
+    status_payload = build_status_payload(
+        data_status='fallback',
+        is_fallback=True,
+        market_date=prev_date,
+        last_success_at=prev_upd,
+        checked_at=checked_at_iso,
+        stock_count=prev_count,
+        prev_stock_count=cur_count,
+        errors=errors,
+        warnings=warnings,
+        market_close=market_close,
+        schema_version=SCHEMA_VERSION,
+    )
+    atomic_write_json('status.json', status_payload, indent=2)
+    print('⚠️ 已保留上一份有效數據，並寫入備援警示至 status.json：', '; '.join(errors))
 
 
 def main():
@@ -1002,13 +1144,21 @@ def main():
         print("未安裝 yfinance / pandas，請在具備網路與套件之環境執行。")
         return
 
+    hk_tz = datetime.timezone(datetime.timedelta(hours=8))
+    now_utc = datetime.datetime.now(datetime.timezone.utc)
+    now_hk = now_utc.astimezone(hk_tz)
+    today_date_str = now_hk.strftime('%Y-%m-%d')
+    updated_at_iso = now_hk.strftime('%Y-%m-%d %H:%M HKT')
+    market_close = compute_us_market_close_status(now_utc)
+    prev_payload = load_json_safe('screener_data.json')
+
     tickers = get_sp500_tickers()
     if 'SPY' not in tickers:
         tickers = ['SPY'] + tickers
     print(f'正在分批下載 {len(tickers)} 隻股票數據 (含 SPY 大市指標，每批 100 隻)...')
 
     chunk_size = 100
-    all_raw_dfs = {}
+    all_raw_dfs: dict[str, pd.DataFrame] = {}
 
     for i in range(0, len(tickers), chunk_size):
         chunk = tickers[i : i + chunk_size]
@@ -1045,20 +1195,31 @@ def main():
 
     print(f'成功下載並解析 {len(all_raw_dfs)} / {len(tickers)} 隻股票數據！')
 
-    hk_tz = datetime.timezone(datetime.timedelta(hours=8))
-    now_hk = datetime.datetime.now(hk_tz)
-    today_date_str = now_hk.strftime('%Y-%m-%d')
-
     # 解析大市閘與最新美股交易日 (market_date)
     market_date = ''
+    spy_df: pd.DataFrame | None = None
+    spy_ret_20d = 0.0
     try:
         if 'SPY' in all_raw_dfs and len(all_raw_dfs['SPY']) >= 25:
-            spy_close = all_raw_dfs['SPY']['Close'].dropna()
+            spy_df = all_raw_dfs['SPY']
+            spy_close = spy_df['Close'].dropna()
             market = compute_spy_regime(spy_close)
             if hasattr(spy_close.index[-1], 'strftime'):
                 market_date = spy_close.index[-1].strftime('%Y-%m-%d')
+            if len(spy_close) >= 21 and float(spy_close.iloc[-21]) > 0:
+                spy_ret_20d = round(
+                    ((float(spy_close.iloc[-1]) - float(spy_close.iloc[-21])) / float(spy_close.iloc[-21])) * 100,
+                    2,
+                )
         else:
-            market, market_date = fetch_spy_market()
+            market, market_date, spy_df = fetch_spy_market()
+            if spy_df is not None and len(spy_df) >= 21:
+                spy_close = spy_df['Close'].dropna()
+                if float(spy_close.iloc[-21]) > 0:
+                    spy_ret_20d = round(
+                        ((float(spy_close.iloc[-1]) - float(spy_close.iloc[-21])) / float(spy_close.iloc[-21])) * 100,
+                        2,
+                    )
     except Exception as e:
         print(f'警告: SPY 大市閘下載失敗，預設半倉: {e}')
         market = {
@@ -1066,45 +1227,74 @@ def main():
             'price': None,
             'sma200': None,
             'd20': None,
+            'd50': None,
             'd200': None,
+            'above_sma50': None,
             'above_sma200': None,
             'regime': 'half',
             'regime_label': '半倉',
             'error': str(e),
         }
 
+    # 補充 Nasdaq 與 VIX 指標
+    market['nasdaq'] = fetch_index_snapshot('^IXIC', 'Nasdaq')
+    market['vix'] = fetch_index_snapshot('^VIX', 'VIX')
+    market['ret_20d'] = spy_ret_20d
+
     if not market_date:
         market_date = today_date_str
 
-    # 交易日防呆：若是排程自動觸發 (schedule) 且與上次美股交易日與版本完全相同，代表美股休市或當日已更新過，直接跳過
-    if os.environ.get('GITHUB_EVENT_NAME') == 'schedule' and os.path.exists('screener_data.json'):
-        try:
-            with open('screener_data.json', 'r', encoding='utf-8') as f:
-                prev_data = json.load(f)
-            if (
-                prev_data.get('market_date') == market_date
-                and prev_data.get('schema_version') == SCHEMA_VERSION
-            ):
-                print(f'美股最新交易日 ({market_date}) 已是最新數據，排程跳過重複寫入。')
-                return
-        except Exception:
-            pass
+    # 單調遞增日期防呆：任何情況下都拒絕舊交易日覆寫較新有效數據
+    prev_market_date = prev_payload.get('market_date') if isinstance(prev_payload, dict) else None
+    if prev_market_date and is_date_regression(market_date, prev_market_date):
+        err_msg = f'偵測到滯後交易日：抓到 {market_date}，早於既有最新數據 {prev_market_date}，已拒絕覆寫。'
+        _write_fallback_status(prev_payload, updated_at_iso, market_close, [err_msg], [], len(all_raw_dfs))
+        return
 
-    raw_list = []
+    # 排程防呆：同一交易日且版本相同時跳過重複寫入
+    if os.environ.get('GITHUB_EVENT_NAME') == 'schedule' and isinstance(prev_payload, dict):
+        if (
+            prev_payload.get('market_date') == market_date
+            and prev_payload.get('schema_version') == SCHEMA_VERSION
+        ):
+            print(f'美股最新交易日 ({market_date}) 已是最新數據 (v{SCHEMA_VERSION})，排程跳過重複寫入。')
+            return
+
+    raw_list: list[dict] = []
+    ohlc_map: dict[str, list[list[Any]]] = {}
+    parse_failures: list[str] = []
+
+    if spy_df is not None:
+        spy_bars = extract_ohlc_bars(spy_df, max_bars=120)
+        if spy_bars:
+            ohlc_map['SPY'] = spy_bars
 
     for ticker, df in all_raw_dfs.items():
         if ticker == 'SPY':
             continue
         try:
-            close_series = df['Close']
+            close_series = df['Close'].dropna()
+            if len(close_series) < 20:
+                parse_failures.append(f'{ticker}:收市價筆數不足')
+                continue
             current_price = float(close_series.iloc[-1])
-            prev_price = (
-                float(close_series.iloc[-2])
-                if len(close_series) >= 2
-                else current_price
-            )
+            prev_price = float(close_series.iloc[-2]) if len(close_series) >= 2 else current_price
+            if prev_price <= 0 or current_price <= 0:
+                parse_failures.append(f'{ticker}:無效價格')
+                continue
 
             daily_change = round(((current_price - prev_price) / prev_price) * 100, 2)
+            ret_5d = (
+                round(((current_price - float(close_series.iloc[-6])) / float(close_series.iloc[-6])) * 100, 2)
+                if len(close_series) >= 6 and float(close_series.iloc[-6]) > 0
+                else daily_change
+            )
+            ret_20d = (
+                round(((current_price - float(close_series.iloc[-21])) / float(close_series.iloc[-21])) * 100, 2)
+                if len(close_series) >= 21 and float(close_series.iloc[-21]) > 0
+                else round(((current_price - float(close_series.iloc[0])) / float(close_series.iloc[0])) * 100, 2)
+            )
+            sparkline_20 = [round(float(v), 2) for v in close_series.tail(20).tolist()]
 
             sma20 = float(close_series.rolling(20).mean().iloc[-1])
             sma50 = (
@@ -1127,6 +1317,8 @@ def main():
 
             acc_dist = compute_acc_dist(df)
             sector = get_sector(ticker)
+            gics_sector = get_gics_sector(ticker)
+            company_name = get_company_name(ticker)
 
             low_20d = (
                 float(df['Low'].tail(20).min())
@@ -1167,6 +1359,7 @@ def main():
             event_date = ''
             category = classify_category(ticker, d50, d200, event_status)
 
+            # 波動率代理指標（依乖離率估算，非真實期權 IV）
             iv_val = round(35.0 + abs(d20) * 1.4, 1)
             iv_level = (
                 '極平'
@@ -1230,14 +1423,22 @@ def main():
             except Exception:
                 is_smooth = False
 
+            bars = extract_ohlc_bars(df, max_bars=120)
+            if bars:
+                ohlc_map[ticker] = bars
+
             raw_list.append({
                 'ticker': ticker,
-                'name': ticker,
+                'name': company_name,
                 'price': round(current_price, 2),
                 'daily_change': daily_change,
+                'ret_5d': ret_5d,
+                'ret_20d': ret_20d,
+                'sparkline_20': sparkline_20,
                 'category': category,
                 'position': position,
                 'sector': sector,
+                'gics_sector': gics_sector,
                 'acc_dist': acc_dist,
                 'support': support_val,
                 'stop_loss': stop_loss_val,
@@ -1254,6 +1455,7 @@ def main():
                 'rsi': rsi,
                 'iv': iv_val,
                 'iv_level': iv_level,
+                'iv_is_proxy': True,
                 'event': event_status,
                 'event_date': event_date,
                 'days_to_earnings': None,
@@ -1268,11 +1470,22 @@ def main():
                 'is_vdu': is_vdu,
                 'is_smooth': is_smooth,
             })
-        except Exception:
+        except Exception as exc:
+            parse_failures.append(f'{ticker}:{type(exc).__name__}')
             continue
 
+    if parse_failures:
+        print(f'⚠️ 解析異常股票共 {len(parse_failures)} 隻：{", ".join(parse_failures[:15])}')
+
     if len(raw_list) == 0:
-        print("❌ 錯誤：未能成功解析任何個股數據，保留既有數據以防網站清空！")
+        _write_fallback_status(
+            prev_payload,
+            updated_at_iso,
+            market_close,
+            ['未能成功解析任何個股數據'],
+            [],
+            0,
+        )
         return
 
     # 第二輪：同板塊相對強度 sector_pct 與打分
@@ -1328,35 +1541,78 @@ def main():
     enrich_candidates_with_earnings(raw_list, ref_d, max_check=30)
     apply_watchlist_layer(raw_list, market)
 
-    # 第四輪：計算市場廣度、板塊輪動、歷史戰績與富途訊號
-    breadth, sector_rotation = compute_market_breadth_and_sectors(raw_list)
+    # 第四輪：計算市場廣度與板塊輪動（同時輸出主題板塊與官方 GICS 板塊）
+    breadth, sector_rotation, gics_sector_rotation = compute_market_breadth_and_sectors(raw_list, spy_ret_20d)
     apply_probe_state(market, breadth, raw_list)
 
     payload = {
         'schema_version': SCHEMA_VERSION,
         'updated_at': today_date_str,
+        'updated_at_iso': updated_at_iso,
         'market_date': market_date,
+        'market_close': market_close,
+        'data_status': 'ok',
+        'is_fallback': False,
+        'validation_warnings': [],
         'market': market,
         'breadth': breadth,
         'sector_rotation': sector_rotation,
+        'gics_sector_rotation': gics_sector_rotation,
         'stocks': raw_list,
     }
 
-    with open('screener_data.json', 'w', encoding='utf-8') as f:
-        json.dump(payload, f, ensure_ascii=False, indent=2)
+    # 第五輪：寫入前執行嚴格 Schema 驗證
+    is_valid, val_errors, val_warnings = validate_payload(payload, prev_payload)
+    if parse_failures:
+        val_warnings.append(f'有 {len(parse_failures)} 隻個股解析失敗已略過')
 
+    if not is_valid:
+        _write_fallback_status(
+            prev_payload,
+            updated_at_iso,
+            market_close,
+            val_errors,
+            val_warnings,
+            len(raw_list),
+        )
+        return
+
+    data_status = 'partial' if val_warnings else 'ok'
+    payload['data_status'] = data_status
+    payload['validation_warnings'] = val_warnings
+
+    # 通過驗證後原子寫入所有輸出檔與每日快照
+    atomic_write_json('screener_data.json', payload, indent=2)
+    status_payload = build_status_payload(
+        data_status=data_status,
+        is_fallback=False,
+        market_date=market_date,
+        last_success_at=updated_at_iso,
+        checked_at=updated_at_iso,
+        stock_count=len(raw_list),
+        prev_stock_count=len((prev_payload or {}).get('stocks') or []) if isinstance(prev_payload, dict) else None,
+        errors=[],
+        warnings=val_warnings,
+        market_close=market_close,
+        schema_version=SCHEMA_VERSION,
+    )
+    atomic_write_json('status.json', status_payload, indent=2)
     update_history_picks(raw_list, market_date, market.get('regime', 'half'))
-    build_futu_signals(raw_list, market, market_date, today_date_str)
+    build_futu_signals(raw_list, market, market_date, updated_at_iso)
+    snap_path = save_daily_snapshot(payload)
+    shard_count = save_ohlc_shards(ohlc_map)
 
     n_elig = sum(1 for x in raw_list if x.get('eligible'))
     n_watch = sum(1 for x in raw_list if x.get('watch_rank'))
     print(
-        f'\n[完成] 交易日={market_date} | 大市閘={market.get("regime_label")}'
+        f'\n[完成] 交易日={market_date} | 狀態={data_status} | 大市閘={market.get("regime_label")}'
         f'{"+半倉試注" if market.get("probe_active") else ""} | '
         f'20MA廣度={breadth.get("above_20ma_pct")}% | '
-        f'共解析股票={len(raw_list)} 隻 | eligible={n_elig} | TOP5={n_watch}'
+        f'股票={len(raw_list)} 隻 | eligible={n_elig} | TOP5={n_watch} | '
+        f'快照={snap_path} | OHLC分片={shard_count}'
     )
 
 
 if __name__ == '__main__':
     main()
+
