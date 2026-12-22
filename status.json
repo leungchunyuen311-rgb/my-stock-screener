@@ -1,0 +1,22 @@
+{
+  "schema_version": "2.0",
+  "data_status": "partial",
+  "is_fallback": false,
+  "market_date": "2026-12-21",
+  "last_success_at": "2026-12-22",
+  "checked_at": "2026-12-22 16:40 HKT",
+  "stock_count": 503,
+  "prev_stock_count": 503,
+  "market_close": {
+    "status": "closed_after_hours",
+    "label": "美東收市（夜盤後）",
+    "et_time": "2026-12-22 03:40 EST",
+    "tz": "EST"
+  },
+  "errors": [],
+  "warnings": [
+    "未取得 Nasdaq 指數當日數據",
+    "未取得 VIX 恐慌指數當日數據",
+    "TOP 5 推薦 UHS 的 filter_status 為 不宜"
+  ]
+}

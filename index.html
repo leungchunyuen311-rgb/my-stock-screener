@@ -1,1922 +1,552 @@
 <!DOCTYPE html>
-<html lang="zh-HK" class="dark">
+<html lang="zh-HK" data-theme="dark" data-market-colors="us">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>AlphaPulse · 美股量化動能終端 (PRO)</title>
-  
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="AlphaPulse 美股標普 500 量化動能篩選終端：大市狀態監控、板塊輪動 Heatmap 與四象限、歐奈爾籌碼評級、互動 K 線支撐阻力及倉位風險試算。">
+  <title>AlphaPulse · 美股量化動能終端</title>
+
   <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230B0E14'/%3E%3Cpolyline points='7 21 13 15 17 19 25 10' fill='none' stroke='%2310B981' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpolyline points='19 10 25 10 25 16' fill='none' stroke='%2310B981' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="AlphaPulse">
   <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2422/2422796.png">
-  <meta name="theme-color" content="#080C14">
+  <meta name="theme-color" content="#0B0E14">
 
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          colors: {
-            brand: {
-              50: '#ecfdf5',
-              500: '#10b981',
-              600: '#059669',
-              700: '#047857',
-            }
-          }
-        }
-      }
-    }
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700;800&family=Noto+Sans+TC:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
 
-    // =========================================================================
-    // AlphaPulse v2.0 升級模組：財報標籤、市場廣度/板塊輪動、富途試算、私密持倉、歷史戰績
-    // =========================================================================
+  <link rel="stylesheet" href="assets/styles.css">
 
-    function getEventBadgeHtml(d, compact = false) {
-      if (!d || (d.event !== 'Block' && d.event !== 'Soon')) return '';
-      const daysText = d.days_to_earnings != null ? `${d.days_to_earnings}日業績` : '臨近業績';
-      if (d.event === 'Block') {
-        return `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold font-sans bg-rose-500/20 text-rose-300 border border-rose-500/40 whitespace-nowrap" title="財報日 ${d.event_date || ''}">⚠️ ${compact ? (d.days_to_earnings != null ? d.days_to_earnings + 'd績' : '業績') : daysText}</span>`;
-      }
-      return `<span class="px-1.5 py-0.5 rounded text-[9px] font-semibold font-sans bg-amber-500/15 text-amber-300 border border-amber-500/30 whitespace-nowrap" title="財報日 ${d.event_date || ''}">📅 ${compact ? (d.days_to_earnings != null ? d.days_to_earnings + 'd績' : '業績') : daysText}</span>`;
-    }
-
-    function updateBreadthAndSectors() {
-      let b = breadthInfo;
-      if (!b && rawData.length > 0) {
-        const total = rawData.length;
-        b = {
-          above_20ma_pct: Number((rawData.filter(x => x.d20 >= 0).length / total * 100).toFixed(1)),
-          above_50ma_pct: Number((rawData.filter(x => x.d50 >= 0).length / total * 100).toFixed(1)),
-          above_200ma_pct: Number((rawData.filter(x => x.d200 >= 0).length / total * 100).toFixed(1))
-        };
-      }
-      const colorPct = (v) => v >= 60 ? 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10' : (v >= 40 ? 'text-amber-400 border-amber-500/30 bg-amber-500/10' : 'text-rose-400 border-rose-500/30 bg-rose-500/10');
-      if (b) {
-        const b20 = document.getElementById('breadth-20ma');
-        const b50 = document.getElementById('breadth-50ma');
-        const b200 = document.getElementById('breadth-200ma');
-        if (b20) { b20.textContent = `20MA ${b.above_20ma_pct}%`; b20.className = `px-2 py-0.5 rounded-md border font-bold ${colorPct(b.above_20ma_pct)}`; }
-        if (b50) { b50.textContent = `50MA ${b.above_50ma_pct}%`; b50.className = `px-2 py-0.5 rounded-md border font-bold ${colorPct(b.above_50ma_pct)}`; }
-        if (b200) { b200.textContent = `200MA ${b.above_200ma_pct}%`; b200.className = `px-2 py-0.5 rounded-md border font-bold ${colorPct(b.above_200ma_pct)}`; }
-      }
-
-      let rot = sectorRotation;
-      if ((!rot || rot.length === 0) && rawData.length > 0) {
-        const map = {};
-        rawData.forEach(x => {
-          if (!map[x.sector]) map[x.sector] = [];
-          map[x.sector].push(x);
-        });
-        rot = Object.entries(map).map(([sec, list]) => ({
-          sector: sec,
-          avg_change: Number((list.reduce((a, c) => a + c.daily_change, 0) / list.length).toFixed(2)),
-          count: list.length
-        })).sort((a, b) => b.avg_change - a.avg_change);
-      }
-
-      const secBox = document.getElementById('top-sectors-container');
-      if (secBox && rot && rot.length > 0) {
-        secBox.innerHTML = rot.slice(0, 3).map(s => {
-          const pos = s.avg_change >= 0;
-          const cls = pos ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20' : 'bg-rose-500/10 text-rose-400 border-rose-500/30 hover:bg-rose-500/20';
-          return `<button onclick="quickFilterSector('${s.sector}')" class="px-2 py-0.5 rounded-md border text-[10px] font-bold transition ${cls}" title="點擊篩選此板塊">${s.sector} <span class="font-mono">${pos ? '+' : ''}${s.avg_change}%</span></button>`;
-        }).join('');
-      }
-    }
-
-    function quickFilterSector(sec) {
-      activeFilters.gateMode = 'all';
-      activeFilters.sector = [sec];
-      renderSectorButtons();
-      syncViewButtons();
-      updateFilterActiveBadge();
-      applyFiltersAndRender();
-    }
-
-    // 🐂 富途落盤參數與自訂本金/風險計算器
-    function updateFutuCalculatorUI(stock) {
-      if (!stock) return;
-      const accInput = document.getElementById('calc-account-input');
-      const riskInput = document.getElementById('calc-risk-input');
-      if (accInput && document.activeElement !== accInput) accInput.value = calcAccountSize;
-      if (riskInput && document.activeElement !== riskInput) riskInput.value = calcRiskPct;
-
-      const priceNum = Number(stock.price) || 1;
-      const stopNum = Number(stock.stop_loss) || (priceNum * 0.95);
-      const riskDist = Math.max(priceNum - stopNum, 0.01);
-      const riskBudget = Math.max(10, calcAccountSize * (calcRiskPct / 100));
-      const suggestedShares = Math.max(1, Math.floor(riskBudget / riskDist));
-      const totalCapital = Math.round(suggestedShares * priceNum).toLocaleString();
-      const maxLoss = (suggestedShares * riskDist).toFixed(0);
-
-      const stopLimit = stock.stop_limit_price || (stopNum * 0.996).toFixed(2);
-      const trailPct = stock.trailing_stop_pct || 4.0;
-      const trailAmt = stock.trailing_stop_amt || (priceNum * trailPct / 100).toFixed(2);
-
-      const sharesEl = document.getElementById('diag-shares-text');
-      const ordersEl = document.getElementById('diag-futu-orders-text');
-      if (sharesEl) {
-        sharesEl.textContent = `🎯 買入區 $${stock.support}～$${stock.price} · 建議 ${suggestedShares} 股 (約 $${totalCapital}) · 最大止蝕 $${maxLoss} (${calcRiskPct}%)`;
-      }
-      if (ordersEl) {
-        ordersEl.innerHTML = `🛑 <b>Stop Limit</b>：觸發 <span class="text-rose-400">$${stopNum.toFixed(2)}</span> / 限價 <span class="text-rose-300">$${Number(stopLimit).toFixed(2)}</span><br>📉 <b>Trailing Stop</b>：建議 <span class="text-amber-400">${trailPct}%</span> (1.5×ATR ≈ $${Number(trailAmt).toFixed(2)})`;
-      }
-    }
-
-    const calcAccEl = document.getElementById('calc-account-input');
-    const calcRiskEl = document.getElementById('calc-risk-input');
-    if (calcAccEl) {
-      calcAccEl.addEventListener('input', (e) => {
-        const v = Number(e.target.value);
-        if (v >= 1000) {
-          calcAccountSize = v;
-          localStorage.setItem('calc_account', String(v));
-          updateFutuCalculatorUI(currentModalStock);
-        }
-      });
-    }
-    if (calcRiskEl) {
-      calcRiskEl.addEventListener('input', (e) => {
-        const v = Number(e.target.value);
-        if (v >= 0.1 && v <= 10) {
-          calcRiskPct = v;
-          localStorage.setItem('calc_risk_pct', String(v));
-          updateFutuCalculatorUI(currentModalStock);
-        }
-      });
-    }
-
-    const copyFutuBtn = document.getElementById('copy-futu-order-btn');
-    if (copyFutuBtn) {
-      copyFutuBtn.addEventListener('click', () => {
-        if (!currentModalStock) return;
-        const s = currentModalStock;
-        const p = Number(s.price) || 1;
-        const sl = Number(s.stop_loss) || (p * 0.95);
-        const riskDist = Math.max(p - sl, 0.01);
-        const shares = Math.max(1, Math.floor((calcAccountSize * (calcRiskPct / 100)) / riskDist));
-        const txt = `[富途落盤參考] US.${s.ticker} | 現價 $${s.price} | 建議買入區 $${s.support}~$${s.price} | 股數 ${shares} | Stop Limit 觸發 $${sl.toFixed(2)} 限價 $${Number(s.stop_limit_price || sl * 0.996).toFixed(2)} | Trailing Stop ${s.trailing_stop_pct}% ($${s.trailing_stop_amt}) | 目標 $${s.resistance}`;
-        navigator.clipboard.writeText(txt).then(() => {
-          const orig = copyFutuBtn.textContent;
-          copyFutuBtn.textContent = '✓ 已複製';
-          setTimeout(() => { copyFutuBtn.textContent = orig; }, 1800);
-        });
-      });
-    }
-
-    // 💼 私密持倉監控模組 (localStorage)
-    function updatePortfolioCount() {
-      const el = document.getElementById('portfolio-count');
-      if (el) el.textContent = portfolio.length;
-    }
-
-    function savePortfolioList() {
-      localStorage.setItem('my_portfolio', JSON.stringify(portfolio));
-      updatePortfolioCount();
-    }
-
-    function upsertPortfolioItem(ticker, cost, shares, note) {
-      const sym = String(ticker || '').trim().toUpperCase();
-      const costNum = Number(cost);
-      if (!sym || !costNum || costNum <= 0) return false;
-      const sharesNum = Number(shares) > 0 ? Number(shares) : 0;
-      const idx = portfolio.findIndex(p => p.ticker === sym);
-      const entry = { ticker: sym, cost: costNum, shares: sharesNum, note: (note || '').trim() };
-      if (idx >= 0) portfolio[idx] = entry;
-      else portfolio.push(entry);
-      savePortfolioList();
-      return true;
-    }
-
-    function removePortfolioItem(ticker) {
-      portfolio = portfolio.filter(p => p.ticker !== ticker);
-      savePortfolioList();
-      renderPortfolioPanel();
-    }
-
-    function renderPortfolioPanel() {
-      const box = document.getElementById('portfolio-list');
-      if (!box) return;
-      if (portfolio.length === 0) {
-        box.innerHTML = `<div class="col-span-full text-center py-8 text-slate-400 text-xs">暫未加入持倉。請於上方輸入股票代號與買入均價，或在任何股票的圖表彈窗點擊「💼 記持倉」。</div>`;
-        return;
-      }
-
-      box.innerHTML = portfolio.map(pf => {
-        const s = rawData.find(x => x.ticker === pf.ticker);
-        const curPrice = s ? Number(s.price) : null;
-        const pnlPct = curPrice ? ((curPrice - pf.cost) / pf.cost * 100) : null;
-        const pnlAmt = (curPrice && pf.shares > 0) ? ((curPrice - pf.cost) * pf.shares) : null;
-        const riskUnit = s ? Math.max(pf.cost - Number(s.stop_loss), pf.cost * 0.04) : pf.cost * 0.05;
-        const rMult = curPrice ? ((curPrice - pf.cost) / riskUnit) : null;
-
-        const alerts = [];
-        if (s) {
-          if (s.d20 < 0) alerts.push(`<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40">🚨 跌穿 20MA (${s.d20}%)</span>`);
-          if (s.d50 < 0) alerts.push(`<span class="px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-200 border border-rose-500/50">🚨 跌穿 50MA (${s.d50}%)</span>`);
-          if (s.acc_dist === 'D' || s.acc_dist === 'E') alerts.push(`<span class="px-1.5 py-0.5 rounded bg-orange-500/20 text-orange-300 border border-orange-500/40">⚠️ 主力派發 (籌碼 ${s.acc_dist})</span>`);
-          if (s.event === 'Block' || s.event === 'Soon') alerts.push(getEventBadgeHtml(s));
-          if (rMult !== null && rMult >= 2.0) {
-            alerts.push(`<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">✅ 浮盈 +${rMult.toFixed(1)}R，建議推上保本止蝕 ($${pf.cost.toFixed(2)})</span>`);
-          } else if (rMult !== null && rMult >= 1.0) {
-            alerts.push(`<span class="px-1.5 py-0.5 rounded bg-teal-500/15 text-teal-300 border border-teal-500/30">🛡️ 可配合追蹤止蝕 ${s.trailing_stop_pct}%</span>`);
-          }
-          if (alerts.length === 0) {
-            alerts.push(`<span class="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">✓ 趨勢健康，續抱觀察</span>`);
-          }
-        } else {
-          alerts.push(`<span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">非標普 500 成分股（暫無自動報價）</span>`);
-        }
-
-        const pnlColor = pnlPct === null ? 'text-slate-400' : (pnlPct >= 0 ? 'text-emerald-400' : 'text-rose-400');
-
-        return `
-        <div class="rounded-2xl p-3 bg-slate-900/60 border border-slate-700/70 space-y-2 text-xs">
-          <div class="flex items-start justify-between gap-2">
-            <div>
-              <div class="flex items-center gap-2">
-                <span class="font-black font-mono text-base text-white">${pf.ticker}</span>
-                ${pf.note ? `<span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px]">${pf.note}</span>` : ''}
-                ${s ? `<span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 text-[10px]">籌碼 ${s.acc_dist}</span>` : ''}
-              </div>
-              <div class="text-[11px] font-mono text-slate-400 mt-0.5">
-                成本 <b class="text-slate-200">$${pf.cost.toFixed(2)}</b>${pf.shares > 0 ? ` · ${pf.shares} 股` : ''} ${curPrice ? `→ 現價 <b class="text-white">$${curPrice.toFixed(2)}</b>` : ''}
-              </div>
-            </div>
-            <div class="text-right font-mono">
-              <div class="font-black text-sm ${pnlColor}">${pnlPct !== null ? `${pnlPct >= 0 ? '+' : ''}${pnlPct.toFixed(2)}%` : '—'}</div>
-              ${pnlAmt !== null ? `<div class="text-[10px] ${pnlColor}">${pnlAmt >= 0 ? '+' : ''}$${Math.round(pnlAmt).toLocaleString()}</div>` : ''}
-            </div>
-          </div>
-
-          <div class="flex flex-wrap gap-1.5 text-[10px]">
-            ${alerts.join('')}
-          </div>
-
-          <div class="flex items-center justify-between pt-1.5 border-t border-slate-800/80 text-[11px]">
-            <div class="flex items-center gap-1.5">
-              ${s ? `<button onclick="openChart('${pf.ticker}')" class="px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-bold">📊 診斷</button>` : ''}
-              <a href="futunn://stock?symbol=US.${pf.ticker}" class="px-2 py-1 rounded-lg bg-orange-500/15 text-orange-400 border border-orange-500/30 font-bold">🐂 富途</a>
-            </div>
-            <button onclick="removePortfolioItem('${pf.ticker}')" class="px-2 py-1 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition">移除</button>
-          </div>
-        </div>`;
-      }).join('');
-    }
-
-    const pfAddBtn = document.getElementById('pf-add-btn');
-    if (pfAddBtn) {
-      pfAddBtn.addEventListener('click', () => {
-        const t = document.getElementById('pf-ticker-input').value;
-        const c = document.getElementById('pf-cost-input').value;
-        const sh = document.getElementById('pf-shares-input').value;
-        const n = document.getElementById('pf-note-input').value;
-        if (!upsertPortfolioItem(t, c, sh, n)) {
-          alert('請輸入有效的股票代號及買入均價！');
-          return;
-        }
-        document.getElementById('pf-ticker-input').value = '';
-        document.getElementById('pf-cost-input').value = '';
-        document.getElementById('pf-shares-input').value = '';
-        document.getElementById('pf-note-input').value = '';
-        renderPortfolioPanel();
-      });
-    }
-
-    const modalPfBtn = document.getElementById('modal-portfolio-btn');
-    if (modalPfBtn) {
-      modalPfBtn.addEventListener('click', () => {
-        if (!currentModalStock) return;
-        const sym = currentModalStock.ticker;
-        const existing = portfolio.find(p => p.ticker === sym);
-        const costStr = prompt(`輸入 ${sym} 買入均價 (USD)：`, existing ? String(existing.cost) : String(currentModalStock.price));
-        if (costStr === null) return;
-        const sharesStr = prompt(`輸入 ${sym} 持股數量 (可留空)：`, existing && existing.shares ? String(existing.shares) : '');
-        if (upsertPortfolioItem(sym, costStr, sharesStr || 0, existing ? existing.note : '')) {
-          modalPfBtn.innerHTML = '<span>💼</span> 編輯持倉';
-          if (activeFilters.gateMode === 'portfolio') renderPortfolioPanel();
-        }
-      });
-    }
-
-    const pfTabBtn = document.getElementById('portfolio-tab-btn');
-    if (pfTabBtn) {
-      pfTabBtn.addEventListener('click', () => {
-        activeFilters.gateMode = 'portfolio';
-        syncViewButtons();
-      });
-    }
-
-    const histTabBtn = document.getElementById('history-tab-btn');
-    if (histTabBtn) {
-      histTabBtn.addEventListener('click', () => {
-        activeFilters.gateMode = 'history';
-        syncViewButtons();
-      });
-    }
-
-    // 📈 歷史戰績自動追蹤模組 (history_picks.json)
-    function fetchHistoryPicks() {
-      fetch('history_picks.json?t=' + new Date().getTime())
-        .then(r => { if (!r.ok) throw new Error('Not found'); return r.json(); })
-        .then(data => {
-          historyData = data;
-          if (activeFilters.gateMode === 'history') renderHistoryPanel();
-        })
-        .catch(() => {
-          historyData = null;
-        });
-    }
-
-    function renderHistoryPanel() {
-      const sumGrid = document.getElementById('history-summary-grid');
-      const setupBox = document.getElementById('history-setup-breakdown');
-      const tbody = document.getElementById('history-table-body');
-      const upd = document.getElementById('history-updated-label');
-      if (!tbody) return;
-
-      if (!historyData || !Array.isArray(historyData.records) || historyData.records.length === 0) {
-        if (sumGrid) sumGrid.innerHTML = '';
-        if (setupBox) setupBox.innerHTML = '';
-        tbody.innerHTML = `<tr><td colspan="8" class="p-8 text-center text-slate-400 font-sans">歷史戰績將於下一次每日排程更新（或手動執行 Run workflow）後自動開始累積記錄。</td></tr>`;
-        return;
-      }
-
-      const s = historyData.summary || {};
-      if (upd) upd.textContent = '更新至 ' + (historyData.updated_at || '—');
-      if (sumGrid) {
-        const wr = s.win_rate != null ? `${s.win_rate}%` : '累積中';
-        const avg = s.avg_return != null ? `${s.avg_return >= 0 ? '+' : ''}${s.avg_return}%` : '累積中';
-        sumGrid.innerHTML = `
-          <div class="p-2.5 rounded-xl bg-slate-900/60 border border-slate-800">
-            <span class="text-slate-400 text-[10px] font-sans block">已追蹤日數 / 推薦總數</span>
-            <b class="text-white text-sm">${s.total_days || 0} 日 · ${s.total_picks || 0} 隻</b>
-          </div>
-          <div class="p-2.5 rounded-xl bg-slate-900/60 border border-slate-800">
-            <span class="text-slate-400 text-[10px] font-sans block">整體勝率 (≥1日)</span>
-            <b class="text-emerald-400 text-sm">${wr}</b>
-          </div>
-          <div class="p-2.5 rounded-xl bg-slate-900/60 border border-slate-800">
-            <span class="text-slate-400 text-[10px] font-sans block">平均累計回報</span>
-            <b class="${(s.avg_return || 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'} text-sm">${avg}</b>
-          </div>
-          <div class="p-2.5 rounded-xl bg-slate-900/60 border border-slate-800">
-            <span class="text-slate-400 text-[10px] font-sans block">觸及目標 / 止蝕次數</span>
-            <b class="text-amber-400 text-sm">🎯 ${s.target_hit_count || 0} / 🛑 ${s.stop_hit_count || 0}</b>
-          </div>`;
-      }
-
-      if (setupBox && s.by_setup) {
-        const entries = Object.entries(s.by_setup);
-        setupBox.innerHTML = entries.length > 0
-          ? `<span class="text-slate-400 font-bold text-[10px]">各形態勝率：</span>` + entries.map(([k, v]) =>
-              `<span class="px-2 py-0.5 rounded-md bg-slate-800/80 border border-slate-700 text-slate-200 font-mono text-[10px]">${k} <b class="text-emerald-400">${v.win_rate}%</b> (${v.avg_return >= 0 ? '+' : ''}${v.avg_return}%)</span>`
-            ).join('')
-          : '';
-      }
-
-      const rows = [];
-      historyData.records.forEach(rec => {
-        (rec.picks || []).forEach(p => {
-          const ret = Number(p.return_pct || 0);
-          const retCls = ret > 0 ? 'text-emerald-400' : (ret < 0 ? 'text-rose-400' : 'text-slate-400');
-          const statusBadge = p.status === 'TARGET_HIT'
-            ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px]">🎯 達目標</span>`
-            : (p.status === 'STOP_HIT'
-                ? `<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30 text-[10px]">🛑 觸止蝕</span>`
-                : `<span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 text-[10px]">追蹤中</span>`);
-          rows.push(`
-            <tr class="hover:bg-slate-800/40 cursor-pointer" onclick="openChart('${p.ticker}')">
-              <td class="py-2 px-3 text-slate-400">${rec.market_date}</td>
-              <td class="py-2 px-3 font-bold text-white">${p.ticker}</td>
-              <td class="py-2 px-3 font-sans text-slate-300">${p.setup_tag || '—'}</td>
-              <td class="py-2 px-3 text-right text-slate-300">$${Number(p.entry_price).toFixed(2)}</td>
-              <td class="py-2 px-3 text-right text-slate-200">$${Number(p.latest_price).toFixed(2)}</td>
-              <td class="py-2 px-3 text-right font-bold ${retCls}">${ret > 0 ? '+' : ''}${ret.toFixed(2)}%</td>
-              <td class="py-2 px-3 text-right text-slate-400">${p.days_held || 0}d</td>
-              <td class="py-2 px-3 text-center font-sans">${statusBadge}</td>
-            </tr>`);
-        });
-      });
-      tbody.innerHTML = rows.join('');
-    }
-  </script>
-  <style>
-    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
-    
-    * {
-      touch-action: manipulation;
-      -webkit-tap-highlight-color: transparent;
-    }
-    body {
-      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      padding-top: max(12px, env(safe-area-inset-top));
-      padding-bottom: max(75px, env(safe-area-inset-bottom));
-    }
-    .font-mono {
-      font-family: 'JetBrains Mono', monospace;
-    }
-    ::-webkit-scrollbar { height: 4px; width: 4px; }
-    ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
-    ::-webkit-scrollbar-thumb:hover { background: #475569; }
-    .sticky-col { position: sticky; left: 0; z-index: 10; }
-    .sticky-col-header { position: sticky; left: 0; z-index: 25; }
-    .glass-card {
-      background: rgba(15, 23, 42, 0.85);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border: 1px solid rgba(51, 65, 85, 0.4);
-    }
-    .light .glass-card {
-      background: rgba(255, 255, 255, 0.9);
-      border: 1px solid rgba(226, 232, 240, 0.9);
-    }
-    .card-tap-feedback:active {
-      transform: scale(0.985);
-      transition: transform 0.08s ease;
-    }
-    .rr-bar-gradient {
-      background: linear-gradient(90deg, #ef4444 0%, #ef4444 var(--risk-pct, 30%), #10b981 var(--risk-pct, 30%), #10b981 100%);
-    }
-  </style>
+  <!-- 圖表庫：優先使用 TradingView Lightweight Charts v4，失敗時自動降級至 tv.js 或外部連結 -->
+  <script defer src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
+  <script defer src="https://s3.tradingview.com/tv.js"></script>
+  <script defer src="assets/app.js"></script>
 </head>
-<body class="bg-[#F8FAFC] dark:bg-[#080C14] text-slate-800 dark:text-slate-100 min-h-screen antialiased p-2.5 sm:p-4 md:p-6 select-none">
-  <div class="max-w-7xl mx-auto space-y-3">
-    
-    <!-- 頂部頂級終端導覽列 -->
-    <header class="glass-card rounded-2xl p-3 sm:p-4 shadow-lg flex flex-wrap items-center justify-between gap-2.5">
-      <div class="flex items-center gap-2.5">
-        <!-- Logo Badge -->
-        <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center shadow-lg shadow-emerald-500/20 text-white font-black text-lg tracking-tighter shrink-0">
-          ⚡
-        </div>
-        <div>
-          <div class="flex items-center gap-1.5">
-            <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-white flex items-center gap-1">
-              AlphaPulse
-              <span class="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">QUANT PRO</span>
-            </h1>
+<body>
+  <!-- ================================================================
+       頂部固定欄：品牌控制 ＋ Market Regime KPI 橫條
+       ================================================================ -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-row">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
+              <polyline points="16 7 22 7 22 13"></polyline>
+            </svg>
           </div>
-          <div class="flex items-center gap-1.5 text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 font-mono mt-0.5">
-            <span class="inline-flex items-center gap-1">
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-              標普 500 量化終端
+          <div class="brand-title-wrap">
+            <h1 class="brand-title">AlphaPulse</h1>
+            <span class="brand-sub">美股標普 500 量化終端</span>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <!-- 美股 / 港股 漲跌色慣例切換 -->
+          <button id="color-conv-btn" class="ctrl-btn" type="button" title="切換漲跌色顯示慣例：美股（綠升紅跌）／港股（紅升綠跌）">
+            <span class="color-conv-dot" aria-hidden="true"><span class="dot-up"></span><span class="dot-down"></span></span>
+            <span id="color-conv-label">美股 綠升紅跌</span>
+          </button>
+
+          <!-- 視圖切換：表格 / 卡片 -->
+          <div class="segmented" role="group" aria-label="列表視圖模式">
+            <button id="view-table-btn" class="seg-btn active" type="button">表格</button>
+            <button id="view-card-btn" class="seg-btn" type="button">卡片</button>
+          </div>
+
+          <button id="copy-all-btn" class="ctrl-btn hide-xs" type="button" title="複製目前篩選結果所有股票代號">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            複製名單
+          </button>
+
+          <a class="ctrl-btn hide-xs" href="https://github.com/leungchunyuen311-rgb/my-stock-screener/actions/workflows/update.yml" target="_blank" rel="noopener noreferrer" title="前往 GitHub Actions 手動觸發更新">
+            手動更新 ↗
+          </a>
+
+          <button id="guide-btn" class="ctrl-btn" type="button">指南</button>
+          <button id="theme-toggle-btn" class="ctrl-btn ctrl-btn-icon" type="button" title="切換深色／淺色模式" aria-label="切換深色或淺色模式">🌙</button>
+        </div>
+      </div>
+
+      <!-- 固定精簡 KPI 橫條 -->
+      <div class="kpi-strip" role="region" aria-label="市場狀態與更新資訊">
+        <div class="kpi-group">
+          <div class="kpi-item">
+            <span id="regime-badge" class="regime-badge regime-half">大市閘：—</span>
+            <span id="probe-badge" class="regime-badge regime-probe hidden">半倉試注</span>
+          </div>
+
+          <span class="kpi-sep" aria-hidden="true"></span>
+
+          <div id="kpi-spy" class="kpi-item kpi-item-clickable" role="button" tabindex="0" title="點擊檢視 SPY 圖表">
+            <span class="kpi-label">S&amp;P 500</span>
+            <span id="kpi-spy-price" class="kpi-value num">—</span>
+            <span id="kpi-spy-chg" class="kpi-delta num muted">—</span>
+          </div>
+
+          <div class="kpi-item" title="Nasdaq 綜合指數 (^IXIC)">
+            <span class="kpi-label">Nasdaq</span>
+            <span id="kpi-nasdaq-price" class="kpi-value num">—</span>
+            <span id="kpi-nasdaq-chg" class="kpi-delta num muted">—</span>
+          </div>
+
+          <div class="kpi-item" title="CBOE 波動率恐慌指數 (^VIX)">
+            <span class="kpi-label">VIX</span>
+            <span id="kpi-vix-price" class="kpi-value num">—</span>
+            <span id="kpi-vix-chg" class="kpi-delta num muted">—</span>
+          </div>
+
+          <span class="kpi-sep" aria-hidden="true"></span>
+
+          <div class="kpi-item" id="kpi-ma50-wrap" title="高於 50 日均線股份比例">
+            <span class="kpi-label">&gt;50MA</span>
+            <span id="kpi-above-50" class="kpi-value num">—</span>
+            <span class="mini-breadth-bar"><span id="kpi-bar-50" class="mini-breadth-fill" style="width:0%"></span></span>
+          </div>
+
+          <div class="kpi-item" id="kpi-ma200-wrap" title="高於 200 日均線股份比例">
+            <span class="kpi-label">&gt;200MA</span>
+            <span id="kpi-above-200" class="kpi-value num">—</span>
+            <span class="mini-breadth-bar"><span id="kpi-bar-200" class="mini-breadth-fill" style="width:0%"></span></span>
+          </div>
+        </div>
+
+        <!-- 右上角數據基準日期、美東收市狀態、上次成功更新時間、備援警示 -->
+        <div class="status-meta">
+          <span class="meta-chip">基準 <strong id="meta-market-date" class="num">—</strong></span>
+          <span class="meta-chip"><strong id="meta-close-status">美東狀態讀取中</strong></span>
+          <span class="meta-chip hide-xs">更新 <strong id="meta-updated-at" class="num">—</strong></span>
+          <button id="fallback-pill" class="fallback-pill hidden" type="button" aria-expanded="false">⚠ 備援提示</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 展開式備援/警示說明橫條 -->
+    <div id="fallback-banner" class="fallback-banner hidden" role="status">
+      <div class="fallback-banner-inner">
+        <div>
+          <strong id="fallback-banner-title">數據狀態提醒</strong>
+          <ul id="fallback-banner-list"></ul>
+        </div>
+        <button id="fallback-banner-close" class="icon-btn" type="button" aria-label="關閉提醒">✕</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-container">
+    <!-- ================================================================
+         今日核心推薦 TOP 5（動態生成 ＋ 匯出 JSON / CSV）
+         ================================================================ -->
+    <section id="top5-section" class="panel" aria-label="今日核心推薦 TOP 5">
+      <div class="panel-header">
+        <div class="panel-title-wrap">
+          <h2 class="panel-title">
+            <span id="top5-title-text">今日核心推薦 TOP 5</span>
+            <span id="top5-status-tag" class="section-tag">動態篩選</span>
+          </h2>
+          <p id="top5-subtitle-text" class="panel-subtitle">依五重硬核量化漏斗（大市閘、52週強勢、口袋支點/VDU、A/B 籌碼、R/R ≥ 1.8、財報避雷）每日動態計算，無任何寫死示範資料。</p>
+        </div>
+        <div class="panel-actions">
+          <button id="export-top5-json-btn" class="ctrl-btn" type="button" title="匯出今日 Top 5 結構化訊號 JSON（預留富途對接）">匯出 JSON</button>
+          <button id="export-top5-csv-btn" class="ctrl-btn" type="button" title="匯出今日 Top 5 結構化訊號 CSV">匯出 CSV</button>
+          <button id="toggle-top5-btn" class="ctrl-btn" type="button">收起 ▴</button>
+        </div>
+      </div>
+
+      <div id="top5-grid" class="top5-grid">
+        <div class="top5-empty">正在讀取當日量化數據...</div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         板塊輪動視覺化：Heatmap / Treemap ＋ RS × 動能四象限散點圖
+         ================================================================ -->
+    <section id="sector-section" class="panel" aria-label="板塊輪動分析">
+      <div class="panel-header">
+        <div class="panel-title-wrap">
+          <h2 class="panel-title">
+            板塊輪動視覺化
+            <span id="sector-mode-badge" class="section-tag">Heatmap</span>
+          </h2>
+          <p id="sector-subtitle-text" class="panel-subtitle">面積代表成分股數量，顏色反映當日平均升跌幅；點擊任何板塊即時篩選下方主表。</p>
+        </div>
+        <div class="panel-actions">
+          <div class="segmented" role="group" aria-label="板塊分類口徑">
+            <button id="sec-source-gics" class="seg-btn active" type="button">GICS 板塊</button>
+            <button id="sec-source-theme" class="seg-btn" type="button">熱門主題</button>
+          </div>
+          <div class="segmented" role="group" aria-label="圖表視圖切換">
+            <button id="sec-viz-treemap" class="seg-btn active" type="button">熱力圖</button>
+            <button id="sec-viz-quadrant" class="seg-btn" type="button">四象限</button>
+          </div>
+          <button id="toggle-sector-btn" class="ctrl-btn" type="button">收起 ▴</button>
+        </div>
+      </div>
+
+      <div id="sector-viz-body" class="sector-viz-wrap">
+        <div id="treemap-stage" class="treemap-stage" role="img" aria-label="板塊熱力分佈圖"></div>
+        <div id="quadrant-stage" class="quadrant-stage hidden" role="img" aria-label="板塊相對強弱與動能四象限圖"></div>
+        <div class="viz-legend">
+          <span id="sector-legend-left">資料來源：即時成分股聚合計算</span>
+          <span id="sector-active-filter-hint"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         主篩選工具列：分頁 ＋ 搜尋 ＋ 篩選記憶
+         ================================================================ -->
+    <section class="panel" aria-label="篩選與搜尋工具列">
+      <div class="toolbar">
+        <div class="tabs" role="tablist">
+          <button id="tab-all" class="tab-btn active" type="button" role="tab">全部榜單 <span id="count-all" class="tab-count">0</span></button>
+          <button id="tab-recommended" class="tab-btn" type="button" role="tab">今日推薦 <span id="count-recommended" class="tab-count">0</span></button>
+          <button id="tab-eligible" class="tab-btn" type="button" role="tab">形態買點 <span id="count-eligible" class="tab-count">0</span></button>
+          <button id="tab-watchlist" class="tab-btn" type="button" role="tab">★ 自選 <span id="count-watchlist" class="tab-count">0</span></button>
+          <button id="tab-portfolio" class="tab-btn" type="button" role="tab">私密持倉 <span id="count-portfolio" class="tab-count">0</span></button>
+          <button id="tab-history" class="tab-btn" type="button" role="tab">歷史戰績</button>
+        </div>
+
+        <div class="toolbar-right">
+          <button id="toggle-filter-btn" class="ctrl-btn" type="button">
+            <span>篩選</span>
+            <span id="filter-active-dot" class="filter-dot hidden"></span>
+          </button>
+          <div class="search-wrap">
+            <span class="search-icon" aria-hidden="true">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
             </span>
-            <span>·</span>
-            <span id="header-date" class="text-slate-700 dark:text-slate-300">讀取中...</span>
-            <a id="header-refresh-link" href="https://github.com/leungchunyuen311-rgb/my-stock-screener/actions/workflows/update.yml" target="_blank" class="ml-1 px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-emerald-400 text-[10px] font-sans transition" title="前往 GitHub Actions 手動觸發立即更新">⚡ 手動更新</a>
+            <input id="search-input" class="search-input" type="text" placeholder="搜尋代號或公司名稱..." autocomplete="off">
+            <button id="search-clear-btn" class="search-clear hidden" type="button" aria-label="清除搜尋">✕</button>
+          </div>
+          <div class="count-pill" aria-live="polite">
+            <strong id="count-display">0</strong><span>/</span><span id="count-total">0</span>
           </div>
         </div>
       </div>
-      
-      <!-- 控制操作區 -->
-      <div class="flex items-center flex-wrap gap-1.5 sm:gap-2 text-xs">
-        
-        <!-- 📱 手機視圖切換器：卡片流 vs 表格 -->
-                <!-- 市場統計膠囊 -->
-        <div class="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/50 font-mono text-[11px]">
-          <span class="text-emerald-500 font-semibold" id="stats-up">▲ 0 升</span>
-          <span class="text-slate-400">/</span>
-          <span class="text-rose-500 font-semibold" id="stats-down">▼ 0 跌</span>
-          <span class="text-slate-400">·</span>
-          <span class="text-slate-500 dark:text-slate-400">主力吸籌: <b id="stats-acc" class="text-teal-400">0</b></span>
-        </div>
 
-        <div class="inline-flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 font-mono text-[11px]">
-          <button id="view-card-btn" class="px-2.5 py-1 rounded-lg font-bold transition flex items-center gap-1" title="切換為垂直卡片流模式">
-            <span>📱</span> <span class="hidden xs:inline">卡片</span>
-          </button>
-          <button id="view-table-btn" class="px-2.5 py-1 rounded-lg font-bold transition flex items-center gap-1" title="切換為完整寬表格模式">
-            <span>📊</span> <span class="hidden xs:inline">表格</span>
-          </button>
+      <!-- 可折疊詳細篩選面板 -->
+      <div id="filter-panel" class="filter-panel hidden">
+        <div class="filter-row">
+          <span class="filter-row-label">板塊</span>
+          <div id="filter-sector" class="filter-chips"></div>
         </div>
-
-        <!-- 複製按鈕 (電腦版顯示) -->
-        <button id="copy-btn" class="hidden md:flex px-2.5 py-1.5 rounded-xl border border-emerald-500/40 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 font-bold transition items-center gap-1 shadow-sm active:scale-95" title="一鍵複製篩選出來的股票代號">
-          <span>📋</span> 複製
-        </button>
-
-        <!-- 指南按鈕 -->
-        <button id="guide-btn" class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-semibold hover:bg-slate-50 dark:hover:bg-slate-700/60 transition flex items-center gap-1 shadow-sm active:scale-95 text-xs">
-          <span>📘</span> <span class="hidden sm:inline">指南</span>
-        </button>
-
-        <!-- 主題切換按鈕 -->
-        <button id="theme-toggle" class="p-1.5 sm:p-2 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/60 transition shadow-sm active:scale-95 text-xs">
-          🌙
-        </button>
-
-        <!-- 篩選計數膠囊 -->
-        <div class="px-2.5 py-1.5 rounded-xl bg-slate-900 dark:bg-slate-950 text-white font-mono font-bold text-xs border border-slate-700/50">
-          <span id="count-display" class="text-emerald-400">0</span> <span class="text-slate-400" id="count-total">/ 0</span>
-        </div>
-      </div>
-    </header>
-
-    <!-- 🌐 大市閘 ＋ 市場廣度與板塊輪動橫幅 (SPY Regime + Breadth + Sector Rotation) -->
-    <div id="market-banner" class="glass-card rounded-xl px-3 sm:px-4 py-2.5 shadow-md text-xs font-semibold space-y-2">
-      <div class="flex flex-wrap items-center justify-between gap-2.5">
-        <div class="flex items-center gap-2 flex-wrap">
-          <span class="text-slate-400 font-bold text-[10px] uppercase tracking-wider">大市閘</span>
-          <span id="market-regime" class="px-2.5 py-0.5 rounded-md font-black tracking-wide bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs">大市：—</span>
-          <span id="market-detail" class="font-mono text-slate-500 dark:text-slate-400 text-[11px]">SPY —</span>
-          <span id="probe-badge" class="hidden px-2 py-0.5 rounded bg-orange-500/20 text-orange-300 border border-orange-500/40 font-bold text-[10px]">🧪 半倉試注</span>
-          <span id="market-date-badge" class="hidden px-2 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 font-mono text-[10px]">美股收市 —</span>
-        </div>
-        <div class="flex items-center gap-2 text-[11px] font-mono flex-wrap">
-          <span id="autotrade-status-badge" class="px-2 py-1 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-400 border border-slate-300 dark:border-slate-700 font-sans text-[10px] font-bold">🤖 自動交易：載入中</span>
-          <button onclick="openChart('SPY')" class="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/30 transition flex items-center gap-1 font-bold shadow-sm">
-            <span>📈</span> 大市圖表分析
-          </button>
-        </div>
-      </div>
-      <!-- 市場廣度 & 強勢板塊輪動列 -->
-      <div id="breadth-sector-bar" class="pt-2 border-t border-slate-200/70 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-        <div class="flex items-center gap-1.5 flex-wrap font-mono">
-          <span class="text-slate-400 font-sans font-bold text-[10px]">市場廣度</span>
-          <span id="breadth-20ma" class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/80 text-slate-300 border border-slate-200 dark:border-slate-700/60">20MA —</span>
-          <span id="breadth-50ma" class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/80 text-slate-300 border border-slate-200 dark:border-slate-700/60">50MA —</span>
-          <span id="breadth-200ma" class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/80 text-slate-300 border border-slate-200 dark:border-slate-700/60">200MA —</span>
-        </div>
-        <div class="flex items-center gap-1.5 flex-wrap">
-          <span class="text-slate-400 font-bold text-[10px]">🔥 強勢板塊</span>
-          <div id="top-sectors-container" class="flex items-center gap-1.5 flex-wrap">
-            <span class="text-slate-500 text-[10px]">計算中...</span>
+        <div class="filter-row">
+          <span class="filter-row-label">籌碼</span>
+          <div id="filter-accdist" class="filter-chips">
+            <button class="filter-chip" data-group="accdist" data-val="A" type="button">A 吸籌</button>
+            <button class="filter-chip" data-group="accdist" data-val="B" type="button">B 偏強</button>
+            <button class="filter-chip" data-group="accdist" data-val="C" type="button">C 中性</button>
+            <button class="filter-chip" data-group="accdist" data-val="D" type="button">D 偏弱</button>
+            <button class="filter-chip" data-group="accdist" data-val="E" type="button">E 派發</button>
           </div>
         </div>
-      </div>
-    </div>
-
-    <!-- 🔥 【全新核心】今日最佳交易推薦 TOP 5 專區 (Top 5 Recommended Trades) -->
-    <section id="top5-section" class="glass-card rounded-2xl p-3 sm:p-4 shadow-xl border border-amber-500/25 bg-gradient-to-b from-amber-500/[0.04] to-transparent space-y-3">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <span class="text-base sm:text-lg">🔥</span>
-          <div>
-            <h2 class="text-xs sm:text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5 tracking-tight flex-wrap">
-              <span id="top5-title-text">🔥 今日核心推薦 TOP 5</span>
-              <span id="top5-pill-badge" class="px-1.5 py-0.2 rounded text-[10px] font-mono font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30">嚴格精選 TOP <span id="recommended-count">5</span> · 寧缺毋濫</span>
-            </h2>
-            <p id="top5-subtitle-text" class="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-              通過機構籌碼 A/B 級、口袋支點、回踩收斂、財報避雷與高盈虧比多重硬核量化過濾，每日最多精選 5 隻標的
-            </p>
+        <div class="filter-row">
+          <span class="filter-row-label">位階</span>
+          <div id="filter-pos" class="filter-chips">
+            <button class="filter-chip" data-group="pos" data-val="過熱" type="button">過熱</button>
+            <button class="filter-chip" data-group="pos" data-val="偏強" type="button">偏強</button>
+            <button class="filter-chip" data-group="pos" data-val="中性" type="button">中性</button>
+            <button class="filter-chip" data-group="pos" data-val="偏弱" type="button">偏弱</button>
+            <button class="filter-chip" data-group="pos" data-val="超賣" type="button">超賣</button>
           </div>
         </div>
-        <button id="toggle-top5-btn" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-slate-200 transition">
-          收起 ▴
-        </button>
-      </div>
-
-      <!-- TOP 5 決策卡片網格 (手機橫向滑動 / 桌面 5 列佈局) -->
-      <div id="top5-cards-container" class="flex gap-2.5 overflow-x-auto pb-1 scrollbar-none sm:grid sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 transition-all">
-        <div class="col-span-full text-center py-6 text-slate-400 text-xs">正在挑選今日最佳交易候選股...</div>
+        <div class="filter-row">
+          <span class="filter-row-label">分類</span>
+          <div id="filter-cat" class="filter-chips">
+            <button class="filter-chip" data-group="cat" data-val="穩陣" type="button">穩陣</button>
+            <button class="filter-chip" data-group="cat" data-val="睇位" type="button">睇位</button>
+            <button class="filter-chip" data-group="cat" data-val="留神" type="button">留神</button>
+          </div>
+        </div>
+        <div class="filter-footer">
+          <span>篩選與排序條件會自動記憶於本機瀏覽器。</span>
+          <button id="clear-filters-btn" class="ctrl-btn" type="button">↺ 重設篩選與排序</button>
+        </div>
       </div>
     </section>
 
-    <!-- 🎯 快捷視圖切換列 + 搜尋列 -->
-    <div class="glass-card rounded-2xl p-2.5 sm:p-3 shadow-lg flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5">
-      <!-- 快速分類膠囊 -->
-      <div class="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-0.5 md:pb-0" id="filter-view">
-        <button id="show-all-btn" class="px-3 py-1.5 rounded-xl border border-emerald-500 bg-emerald-500/10 text-emerald-400 font-bold text-xs shrink-0 transition flex items-center gap-1 shadow-sm">
-          <span>🏆</span> 全部榜單 (<span id="count-all">0</span>)
-        </button>
-        <button id="recommended-only-btn" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-400 hover:bg-slate-800/60 font-medium text-xs shrink-0 transition flex items-center gap-1">
-          <span>🔥</span> 今日推薦 (<span id="count-recommended-btn">0</span>)
-        </button>
-        <button id="eligible-only-btn" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-400 hover:bg-slate-800/60 font-medium text-xs shrink-0 transition flex items-center gap-1">
-          <span>🎯</span> 形態買點 (<span id="count-eligible">0</span>)
-        </button>
-        <button id="watchlist-filter-btn" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-400 hover:bg-slate-800/60 font-medium text-xs shrink-0 transition flex items-center gap-1">
-          <span>★</span> 自選 (<span id="watchlist-count">0</span>)
-        </button>
-        <button id="portfolio-tab-btn" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-400 hover:bg-slate-800/60 font-medium text-xs shrink-0 transition flex items-center gap-1">
-          <span>💼</span> 持倉 (<span id="portfolio-count">0</span>)
-        </button>
-        <button id="history-tab-btn" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-400 hover:bg-slate-800/60 font-medium text-xs shrink-0 transition flex items-center gap-1">
-          <span>📈</span> 歷史戰績
-        </button>
-      </div>
-
-      <!-- 手機折疊篩選開關 + 搜尋列 -->
-      <div class="flex items-center gap-2">
-        <button id="toggle-filter-panel-btn" class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs shrink-0 flex items-center gap-1 transition active:scale-95">
-          <span>⚙️</span> 篩選 <span id="filter-active-badge" class="hidden w-2 h-2 rounded-full bg-emerald-400"></span>
-        </button>
-        <div class="relative flex-1 sm:w-56">
-          <span class="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400 text-xs">
-            🔍
-          </span>
-          <input id="search-input" type="text" placeholder="搜尋 TICKER (如 NVDA, META)..." class="w-full bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 rounded-xl pl-7 pr-2.5 py-1 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-emerald-500/50 focus:border-emerald-500 transition shadow-inner">
-        </div>
-      </div>
-    </div>
-
-    <!-- 🛠️ 可折疊詳細篩選面板 (手機預設隱藏以釋放空間) -->
-    <div id="filter-panel" class="hidden glass-card rounded-2xl p-3 sm:p-4 shadow-lg space-y-2.5 text-xs transition-all duration-200">
-      
-      <!-- 1. 板塊主題輪動 -->
-      <div class="flex items-start gap-2">
-        <span class="w-12 text-slate-400 font-bold shrink-0 pt-1 text-[11px]">板塊</span>
-        <div class="flex flex-wrap items-center gap-1.5 flex-1" id="filter-sector">
-          <button data-group="sector" data-val="全部" class="filter-btn active px-2.5 py-0.5 rounded-lg border border-emerald-500 bg-emerald-500/10 text-emerald-500 font-bold shrink-0 shadow-sm transition">全部</button>
-        </div>
-      </div>
-
-      <!-- 2. 機構籌碼評級 (IBD A~E) -->
-      <div class="flex items-center gap-2">
-        <span class="w-12 text-slate-400 font-bold shrink-0 text-[11px]">籌碼</span>
-        <div class="flex flex-wrap items-center gap-1.5 flex-1" id="filter-accdist">
-          <button data-group="accdist" data-val="A" class="filter-btn px-2.5 py-0.5 rounded-lg border border-emerald-500/30 text-emerald-400 bg-emerald-500/5 hover:bg-emerald-500/10 font-bold shrink-0 transition">A (大戶狂掃)</button>
-          <button data-group="accdist" data-val="B" class="filter-btn px-2.5 py-0.5 rounded-lg border border-teal-500/30 text-teal-400 bg-teal-500/5 hover:bg-teal-500/10 font-semibold shrink-0 transition">B (溫和吸籌)</button>
-          <button data-group="accdist" data-val="C" class="filter-btn px-2.5 py-0.5 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-400 hover:bg-slate-800 shrink-0 transition">C (持平中性)</button>
-          <button data-group="accdist" data-val="D" class="filter-btn px-2.5 py-0.5 rounded-lg border border-orange-500/30 text-orange-400 bg-orange-500/5 hover:bg-orange-500/10 shrink-0 transition">D (散戶接盤)</button>
-          <button data-group="accdist" data-val="E" class="filter-btn px-2.5 py-0.5 rounded-lg border border-rose-500/30 text-rose-400 bg-rose-500/5 hover:bg-rose-500/10 font-bold shrink-0 transition">E (主力大出貨)</button>
-        </div>
-      </div>
-
-      <!-- 3. 位置 (ZONE) -->
-      <div class="flex items-center gap-2">
-        <span class="w-12 text-slate-400 font-bold shrink-0 text-[11px]">位置</span>
-        <div class="flex flex-wrap items-center gap-1.5 flex-1" id="filter-position">
-          <button data-group="pos" data-val="過熱" class="filter-btn px-2.5 py-0.5 rounded-lg border border-orange-500/30 text-orange-400 bg-orange-500/5 hover:bg-orange-500/10 font-medium shrink-0 transition">過熱 Extended</button>
-          <button data-group="pos" data-val="偏強" class="filter-btn px-2.5 py-0.5 rounded-lg border border-emerald-500/30 text-emerald-400 bg-emerald-500/5 hover:bg-emerald-500/10 font-semibold shrink-0 transition">偏強 Bullish</button>
-          <button data-group="pos" data-val="中性" class="filter-btn px-2.5 py-0.5 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-400 hover:bg-slate-800 shrink-0 transition">中性 Neutral</button>
-          <button data-group="pos" data-val="偏弱" class="filter-btn px-2.5 py-0.5 rounded-lg border border-blue-500/30 text-blue-400 bg-blue-500/5 hover:bg-blue-500/10 font-medium shrink-0 transition">偏弱 Pullback</button>
-          <button data-group="pos" data-val="超賣" class="filter-btn px-2.5 py-0.5 rounded-lg border border-cyan-500/30 text-cyan-400 bg-cyan-500/5 hover:bg-cyan-500/10 font-medium shrink-0 transition">超賣 Oversold</button>
-        </div>
-      </div>
-
-      <!-- 4. 分類 -->
-      <div class="flex items-center gap-2">
-        <span class="w-12 text-slate-400 font-bold shrink-0 text-[11px]">分類</span>
-        <div class="flex flex-wrap items-center gap-1.5 flex-1" id="filter-category">
-          <button data-group="cat" data-val="全部" class="filter-btn active px-2.5 py-0.5 rounded-lg border border-emerald-500 bg-emerald-500/10 text-emerald-500 font-bold shrink-0 transition">全部</button>
-          <button data-group="cat" data-val="穩陣" class="filter-btn px-2.5 py-0.5 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-300 hover:bg-slate-800 shrink-0 transition">穩陣 Blue-chip</button>
-          <button data-group="cat" data-val="睇位" class="filter-btn px-2.5 py-0.5 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-300 hover:bg-slate-800 shrink-0 transition">睇位 Watch</button>
-          <button data-group="cat" data-val="留神" class="filter-btn px-2.5 py-0.5 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-400 hover:bg-slate-800 shrink-0 transition">留神 Caution</button>
-        </div>
-      </div>
-
-      <div class="pt-1.5 flex justify-end">
-        <button id="clear-btn" class="px-2.5 py-1 text-slate-400 hover:text-slate-200 border border-slate-200 dark:border-slate-800 hover:border-slate-700 rounded-lg hover:bg-slate-800/60 text-xs transition">
-          ↺ 重設所有篩選條件
-        </button>
-      </div>
-    </div>
-
-    <!-- 💼 私密持倉監控面板 (100% 儲存在瀏覽器 localStorage) -->
-    <section id="portfolio-panel" class="hidden glass-card rounded-2xl p-3 sm:p-4 shadow-xl border border-cyan-500/25 space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 class="text-xs sm:text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-            <span>💼</span> 我的私密持倉與賣出警報
-            <span class="px-1.5 py-0.5 rounded text-[10px] font-normal bg-cyan-500/15 text-cyan-400 border border-cyan-500/30">🔒 僅存於本機，不上傳 GitHub</span>
-          </h3>
-          <p class="text-[11px] text-slate-400 mt-0.5">每日自動檢查跌穿 20MA/50MA、籌碼派發 (D/E)、臨近財報，並依浮盈 R 倍數提示推上保本或開啟追蹤止蝕。</p>
-        </div>
-      </div>
-
-      <!-- 快速新增持倉表單 -->
-      <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 bg-slate-100/80 dark:bg-slate-900/70 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 text-xs">
-        <input id="pf-ticker-input" type="text" placeholder="代號 (如 NVDA, DUK)" class="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 font-mono uppercase focus:outline-none focus:border-cyan-500">
-        <input id="pf-cost-input" type="number" step="0.01" placeholder="買入均價 ($)" class="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 font-mono focus:outline-none focus:border-cyan-500">
-        <input id="pf-shares-input" type="number" step="1" placeholder="股數 (選填)" class="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 font-mono focus:outline-none focus:border-cyan-500">
-        <input id="pf-note-input" type="text" placeholder="備註 (如 科技核心)" class="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-cyan-500">
-        <button id="pf-add-btn" class="col-span-2 sm:col-span-1 py-1.5 px-3 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 font-bold transition">
-          ＋ 儲存持倉
-        </button>
-      </div>
-
-      <div id="portfolio-list" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
-    </section>
-
-    <!-- 📈 Top 5 歷史戰績自動追蹤面板 (讀取 history_picks.json) -->
-    <section id="history-panel" class="hidden glass-card rounded-2xl p-3 sm:p-4 shadow-xl border border-emerald-500/25 space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 class="text-xs sm:text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-            <span>📈</span> TOP 5 歷史戰績自動追蹤
-          </h3>
-          <p class="text-[11px] text-slate-400 mt-0.5">每日收市自動記錄 TOP 5 推薦名單並追蹤後續 5 日／10 日及累計回報，實證模型勝率。</p>
-        </div>
-        <span id="history-updated-label" class="text-[11px] font-mono text-slate-400">—</span>
-      </div>
-
-      <div id="history-summary-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono"></div>
-      <div id="history-setup-breakdown" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
-
-      <div class="overflow-x-auto max-h-[60vh] rounded-xl border border-slate-200 dark:border-slate-800">
-        <table class="w-full text-left text-xs border-collapse font-mono">
-          <thead class="bg-slate-100 dark:bg-slate-900 text-slate-500 dark:text-slate-400 text-[11px] sticky top-0">
+    <!-- ================================================================
+         主表（精簡 8 欄，左側固定 Ticker，tabular-nums）
+         ================================================================ -->
+    <section id="table-view" class="panel table-shell" aria-label="美股量化篩選表格">
+      <div class="table-scroll">
+        <table class="screener-table">
+          <thead>
             <tr>
-              <th class="py-2.5 px-3">推薦日</th>
-              <th class="py-2.5 px-3">代號</th>
-              <th class="py-2.5 px-3">形態</th>
-              <th class="py-2.5 px-3 text-right">推薦價</th>
-              <th class="py-2.5 px-3 text-right">最新價</th>
-              <th class="py-2.5 px-3 text-right">累計回報</th>
-              <th class="py-2.5 px-3 text-right">持有日</th>
-              <th class="py-2.5 px-3 text-center">狀態</th>
+              <th class="sticky-ticker sortable" data-sort="ticker">Ticker <span class="sort-ind">↕</span></th>
+              <th class="sortable" data-sort="setup_tag">形態 / 推薦 <span class="sort-ind">↕</span></th>
+              <th class="ta-right sortable" data-sort="price">現價 <span class="sort-ind">↕</span></th>
+              <th class="ta-right sortable" data-sort="daily_change">升跌幅 <span class="sort-ind">↕</span></th>
+              <th class="ta-center">20日走勢</th>
+              <th class="ta-center sortable" data-sort="acc_dist">A/D <span class="sort-ind">↕</span></th>
+              <th class="ta-right sortable" data-sort="rr_ratio">R/R <span class="sort-ind">↕</span></th>
+              <th class="ta-right sortable is-sorted" data-sort="score">綜合評分 <span class="sort-ind">↓</span></th>
             </tr>
           </thead>
-          <tbody id="history-table-body" class="divide-y divide-slate-100 dark:divide-slate-800/60">
-            <tr><td colspan="8" class="p-6 text-center text-slate-400 font-sans">載入歷史戰績中...</td></tr>
+          <tbody id="table-body">
+            <tr><td colspan="8"><div class="empty-state"><strong>正在讀取全市場量化數據...</strong></div></td></tr>
           </tbody>
         </table>
       </div>
     </section>
 
-    <!-- 📱 視圖模式 A：手機原生「卡片流」 (Card View Container) -->
-    <div id="card-view-container" class="space-y-2.5">
-      <div id="card-list" class="space-y-2.5">
-        <div class="glass-card rounded-2xl p-8 text-center text-slate-400 font-sans">
-          正在讀取全市場量化數據...
+    <!-- 卡片視圖（手機預設 / 可切換） -->
+    <section id="card-view" class="hidden" aria-label="股票卡片列表">
+      <div id="card-list" class="card-list">
+        <div class="panel empty-state"><strong>正在讀取全市場量化數據...</strong></div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         私密持倉監控面板（100% 本機 localStorage，絕不上傳）
+         ================================================================ -->
+    <section id="portfolio-panel" class="panel hidden" aria-label="私密持倉監控">
+      <div class="panel-header">
+        <div class="panel-title-wrap">
+          <h2 class="panel-title">我的私密持倉與風控警報 <span class="section-tag ok">僅存於本機</span></h2>
+          <p class="panel-subtitle">自動比對跌穿 20/50MA、主力派發 (D/E)、臨近財報，並依浮盈 R 倍數提示推上保本或追蹤止蝕。</p>
         </div>
       </div>
-    </div>
+      <form id="pf-form" class="pf-form" novalidate>
+        <input id="pf-ticker-input" class="field-input mono" type="text" placeholder="代號 (如 NVDA)" maxlength="10">
+        <input id="pf-cost-input" class="field-input num" type="number" step="0.01" min="0.01" placeholder="買入均價 USD">
+        <input id="pf-shares-input" class="field-input num" type="number" step="1" min="0" placeholder="股數 (選填)">
+        <input id="pf-note-input" class="field-input" type="text" placeholder="備註 (如 趨勢核心)" maxlength="30">
+        <button class="btn-primary" type="submit">＋ 儲存持倉</button>
+      </form>
+      <div id="portfolio-list" class="pf-grid"></div>
+    </section>
 
-    <!-- 📊 視圖模式 B：電腦完整「寬表格」 (Table View Container) -->
-    <div id="table-view-container" class="hidden glass-card rounded-2xl shadow-xl overflow-hidden border border-slate-200 dark:border-slate-800">
-      <div class="overflow-x-auto max-h-[75vh]">
-        <table class="w-full text-left text-xs border-collapse">
-          <thead class="bg-slate-100/95 dark:bg-slate-900/95 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider sticky top-0 z-20 backdrop-blur border-b border-slate-200 dark:border-slate-800 text-[11px]">
+    <!-- ================================================================
+         Top 5 歷史戰績自動追蹤面板（讀取 history_picks.json）
+         ================================================================ -->
+    <section id="history-panel" class="panel hidden" aria-label="Top 5 歷史戰績追蹤">
+      <div class="panel-header">
+        <div class="panel-title-wrap">
+          <h2 class="panel-title">TOP 5 歷史戰績自動追蹤</h2>
+          <p class="panel-subtitle">每日收市自動記錄 Top 5 推薦並追蹤後續 5 日 / 10 日與累計表現（已修正舊日期重複累加持有日問題）。</p>
+        </div>
+        <span id="history-updated-label" class="section-tag num">—</span>
+      </div>
+      <div id="history-summary-grid" class="hist-kpi-grid"></div>
+      <div id="history-setup-breakdown" class="setup-breakdown"></div>
+      <div class="table-scroll" style="margin-top:10px; border:1px solid var(--border); border-radius:var(--radius-md); max-height:58vh;">
+        <table class="screener-table">
+          <thead>
             <tr>
-              <th class="py-3.5 px-3 w-10 text-center">⭐</th>
-              <th class="py-3.5 px-3 w-14 text-center cursor-pointer select-none text-slate-700 dark:text-slate-200 font-mono font-extrabold" onclick="sortBy('rank')" title="點擊按全域排名排序"># ↕</th>
-              <th class="py-3.5 px-3.5 w-28 cursor-pointer select-none sticky-col-header bg-slate-100 dark:bg-slate-900 text-slate-900 dark:text-white" onclick="sortBy('ticker')">TICKER ↕</th>
-              <th class="py-3.5 px-3 w-28 text-center cursor-pointer select-none" onclick="sortBy('setup_tag')" title="形態買點標籤">形態 ↕</th>
-              <th class="py-3.5 px-3 w-24 text-right cursor-pointer select-none font-mono" onclick="sortBy('price')">現價 (SPOT) ↕</th>
-              <th class="py-3.5 px-3 w-24 text-right cursor-pointer select-none font-mono" onclick="sortBy('daily_change')">今日升跌 ↕</th>
-              <th class="py-3.5 px-3 w-20 text-center cursor-pointer select-none" onclick="sortBy('position')">位階 (ZONE) ↕</th>
-              <th class="py-3.5 px-3 w-16 text-center cursor-pointer select-none" onclick="sortBy('acc_dist')">籌碼 ↕</th>
-              <th class="py-3.5 px-3 w-20 text-right cursor-pointer select-none font-mono" onclick="sortBy('d20')">D20 ↕</th>
-              <th class="py-3.5 px-3 w-20 text-right cursor-pointer select-none font-mono" onclick="sortBy('d50')">D50 ↕</th>
-              <th class="py-3.5 px-3 w-20 text-right cursor-pointer select-none font-mono" onclick="sortBy('d200')">D200 ↕</th>
-              <th class="py-3.5 px-3 w-28 text-center cursor-pointer select-none" onclick="sortBy('sector')">板塊歸屬 ↕</th>
-              <th class="py-3.5 px-3 w-16 text-right cursor-pointer select-none font-mono" onclick="sortBy('rr_ratio')" title="動態盈虧比 (Reward:Risk)">R:R ↕</th>
-              <th class="py-3.5 px-3 w-20 text-right cursor-pointer select-none font-mono text-emerald-400 font-bold" onclick="sortBy('score')" title="多因子綜合動能評分">分 ↕</th>
-              <th class="py-3.5 px-3 w-16 text-center">圖表</th>
+              <th>推薦日</th>
+              <th>Ticker</th>
+              <th>形態</th>
+              <th class="ta-right">推薦價</th>
+              <th class="ta-right">最新價</th>
+              <th class="ta-right">累計回報</th>
+              <th class="ta-right">持有交易日</th>
+              <th class="ta-center">狀態</th>
             </tr>
           </thead>
-          <tbody id="table-body" class="divide-y divide-slate-100 dark:divide-slate-800/50 font-mono">
-            <tr><td colspan="15" class="p-12 text-center text-slate-400 font-sans">正在讀取全市場量化數據...</td></tr>
+          <tbody id="history-table-body">
+            <tr><td colspan="8"><div class="empty-state"><strong>載入歷史戰績中...</strong></div></td></tr>
           </tbody>
         </table>
       </div>
-    </div>
+    </section>
 
-  </div>
+    <p class="footer-note">AlphaPulse 僅作量化研究與風控參考，不構成任何投資建議；所有本機設定、自選及持倉僅存於你的瀏覽器 `localStorage`，不含任何 API Key 或憑證。</p>
+  </main>
 
-  <!-- 📱 手機底部固定「拇指操作欄 (Thumb Zone)」 -->
-  <nav class="md:hidden fixed bottom-2.5 left-2.5 right-2.5 z-40 glass-card rounded-2xl p-2 shadow-2xl flex items-center justify-around border border-slate-700/60 bg-slate-900/90 backdrop-blur-xl text-xs font-semibold">
-    <button id="mobile-copy-btn" class="flex-1 py-1.5 px-2 rounded-xl text-emerald-400 bg-emerald-500/10 active:bg-emerald-500/30 flex items-center justify-center gap-1 font-bold">
-      <span>📋</span> 複製代碼
-    </button>
-    <div class="h-4 w-px bg-slate-700 mx-1"></div>
-    <button id="mobile-watchlist-btn" class="flex-1 py-1.5 px-2 rounded-xl text-amber-400 active:bg-amber-500/20 flex items-center justify-center gap-1 font-bold">
-      <span>⭐</span> 自選
-    </button>
-    <div class="h-4 w-px bg-slate-700 mx-1"></div>
-    <button id="mobile-scroll-top-btn" class="py-1.5 px-3 rounded-xl text-slate-300 active:bg-slate-800 flex items-center justify-center gap-1">
-      <span>⬆️</span> 置頂
-    </button>
+  <!-- 手機底部操作欄 -->
+  <nav class="mobile-nav" aria-label="手機快捷導覽">
+    <button id="m-nav-copy" type="button">複製名單</button>
+    <button id="m-nav-watchlist" type="button">★ 自選</button>
+    <button id="m-nav-top" type="button">↑ 置頂</button>
   </nav>
 
-  <!-- 📊【全新深度圖表分析系統】TradingView 互動圖表 ＋ 4 維量化診斷彈窗 -->
-  <div id="chart-modal" class="fixed inset-0 bg-black/85 z-50 hidden flex flex-col justify-end md:justify-center p-0 md:p-6 backdrop-blur-md transition-opacity">
-    <div class="bg-white dark:bg-slate-900 border-t md:border border-slate-200 dark:border-slate-800 rounded-t-3xl md:rounded-3xl max-w-5xl w-full h-[95vh] md:h-[90vh] flex flex-col shadow-2xl overflow-hidden mx-auto">
-      
-      <!-- 頂部股票資訊標題列 -->
-      <div class="px-4 sm:px-5 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-800/80 space-y-2 shrink-0">
-        <div class="flex items-center justify-between">
-          <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
-            <span id="modal-ticker" class="text-xl sm:text-2xl font-black font-mono text-slate-900 dark:text-white tracking-tight">AAPL</span>
-            <span id="modal-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold font-mono">--</span>
-            <span id="modal-accdist" class="px-2 py-0.5 rounded-lg text-[10px] font-black font-mono">--</span>
-            <span id="modal-event-badge" class="hidden px-2 py-0.5 rounded-lg text-[10px] font-bold font-sans">--</span>
-            <span id="modal-price" class="text-xs sm:text-sm font-mono font-bold text-slate-700 dark:text-slate-200">$0.00</span>
-          </div>
-          <div class="flex items-center gap-1.5 sm:gap-2">
-            <button id="modal-portfolio-btn" class="px-2.5 py-1 text-[11px] rounded-lg border border-cyan-500/40 text-cyan-400 bg-cyan-500/10 hover:bg-cyan-500/20 font-bold transition flex items-center gap-1" title="加入或編輯本機私密持倉">
-              <span>💼</span> 記持倉
-            </button>
-            <!-- ⚡ 支援一鍵呼起富途牛牛 App -->
-            <a id="modal-futu-link" href="#" class="px-2.5 py-1 text-[11px] rounded-lg border border-orange-500/40 text-orange-400 bg-orange-500/10 hover:bg-orange-500/20 font-bold transition flex items-center gap-1" title="在富途牛牛 App 打開">
-              <span>🐂</span> 富途
-            </a>
-            <a id="modal-tv-link" href="#" target="_blank" class="px-2.5 py-1 text-[11px] rounded-lg border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-slate-100 hover:border-slate-500 transition font-sans">
-              TV ↗
-            </a>
-            <button id="close-chart-btn" class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 flex items-center justify-center text-slate-500 dark:text-slate-300 font-bold transition text-xs sm:text-sm">
-              ✕
-            </button>
-          </div>
+  <!-- ================================================================
+       Slide-over 個股詳情抽屜（電腦版右側滑出／手機版底部卡片彈出）
+       ================================================================ -->
+  <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
+  <aside id="detail-drawer" class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="drawer-ticker" aria-hidden="true">
+    <div class="drawer-grabber" aria-hidden="true"></div>
+    <div class="drawer-header">
+      <div>
+        <div class="drawer-title-row">
+          <span id="drawer-ticker" class="drawer-ticker">—</span>
+          <span id="drawer-price" class="num" style="font-size:15px; font-weight:700;">—</span>
+          <span id="drawer-chg" class="chg-pill is-flat">—</span>
+          <span id="drawer-ad" class="ad-badge ad-C">C</span>
+          <span id="drawer-event" class="event-chip hidden"></span>
         </div>
+        <div id="drawer-company" class="drawer-company">—</div>
+      </div>
+      <div class="drawer-header-actions">
+        <button id="drawer-watch-btn" class="ctrl-btn" type="button" title="加入或移除自選">☆ 自選</button>
+        <button id="drawer-pf-toggle-btn" class="ctrl-btn" type="button" title="加入或編輯本機私密持倉">記持倉</button>
+        <a id="drawer-futu-link" class="ctrl-btn" href="#" title="開啟富途牛牛 App">富途</a>
+        <a id="drawer-tv-link" class="ctrl-btn" href="#" target="_blank" rel="noopener noreferrer">TV ↗</a>
+        <button id="drawer-close-btn" class="icon-btn" type="button" aria-label="關閉詳情抽屜">✕</button>
+      </div>
+    </div>
 
-        <!-- 🎯 操盤防守點位卡片 (Support, Stop-Loss, Resistance, R:R) -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2 bg-white dark:bg-slate-900/90 p-2 sm:p-2.5 rounded-2xl border border-slate-200 dark:border-slate-800/80 text-[11px] font-mono shadow-inner">
-          <div class="px-2 py-0.5">
-            <span class="text-slate-400 block text-[9px] sm:text-[10px] font-sans font-medium">關鍵支撐</span>
-            <b id="modal-support" class="text-emerald-400 font-bold text-xs sm:text-sm">$0.00</b>
-          </div>
-          <div class="px-2 py-0.5">
-            <span class="text-slate-400 block text-[9px] sm:text-[10px] font-sans font-medium">止蝕防守 (Stop)</span>
-            <b id="modal-stoploss" class="text-rose-400 font-bold text-xs sm:text-sm">$0.00</b>
-          </div>
-          <div class="px-2 py-0.5">
-            <span class="text-slate-400 block text-[9px] sm:text-[10px] font-sans font-medium">目標阻力 (Target)</span>
-            <b id="modal-resistance" class="text-teal-400 font-bold text-xs sm:text-sm">$0.00</b>
-          </div>
-          <div class="px-2 py-0.5">
-            <span class="text-slate-400 block text-[9px] sm:text-[10px] font-sans font-medium">盈虧比 (R:R)</span>
-            <b id="modal-rr" class="text-amber-400 font-bold text-xs sm:text-sm">0.0 : 1</b>
-          </div>
+    <div class="drawer-body">
+      <!-- 內嵌無阻塞記持倉表單 -->
+      <div id="drawer-inline-pf" class="drawer-inline-pf hidden">
+        <label>買入均價 (USD)
+          <input id="drawer-pf-cost" class="field-input num" type="number" step="0.01" min="0.01">
+        </label>
+        <label>持股數 (選填)
+          <input id="drawer-pf-shares" class="field-input num" type="number" step="1" min="0">
+        </label>
+        <button id="drawer-pf-save-btn" class="btn-primary" type="button">儲存持倉</button>
+      </div>
+
+      <!-- 關鍵點位 -->
+      <div class="levels-grid">
+        <div class="level-box">
+          <span>支撐位 (Support)</span>
+          <strong id="lv-support" style="color:var(--emerald)">—</strong>
         </div>
-
-        <!-- 視覺化盈虧比空間條 (Risk vs Reward Visual Bar) -->
-        <div class="space-y-1">
-          <div class="flex items-center justify-between text-[10px] font-mono text-slate-400">
-            <span>下行風險: <b id="bar-risk-pct" class="text-rose-400">0%</b></span>
-            <span class="text-slate-500">盈虧比空間分佈</span>
-            <span>上行潛力: <b id="bar-reward-pct" class="text-emerald-400">0%</b></span>
-          </div>
-          <div class="w-full h-2 rounded-full overflow-hidden bg-slate-800 flex" id="modal-rr-bar">
-            <div id="rr-bar-risk" class="bg-rose-500 h-full transition-all" style="width: 30%"></div>
-            <div id="rr-bar-reward" class="bg-emerald-500 h-full transition-all" style="width: 70%"></div>
-          </div>
+        <div class="level-box">
+          <span>止蝕線 (Stop Loss)</span>
+          <strong id="lv-stop" style="color:var(--coral)">—</strong>
+        </div>
+        <div class="level-box">
+          <span>阻力位 (Resistance)</span>
+          <strong id="lv-resistance" style="color:var(--sky)">—</strong>
+        </div>
+        <div class="level-box">
+          <span>盈虧比 (R/R)</span>
+          <strong id="lv-rr" style="color:var(--amber-text)">—</strong>
         </div>
       </div>
 
-      <!-- K 線圖嵌入容器 -->
-      <div class="flex-1 w-full bg-slate-950 min-h-[260px] md:min-h-[360px]" id="tv-chart-container"></div>
-
-      <!-- 🔬 四維量化圖表診斷 ＋ 倉位風控試算面板 (Chart Diagnosis Panel) -->
-      <div class="px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/95 dark:bg-slate-900/95 overflow-y-auto max-h-[32vh] space-y-2.5 text-xs">
-        <div class="flex items-center justify-between">
-          <h4 class="font-extrabold text-[12px] text-slate-900 dark:text-white flex items-center gap-1.5">
-            <span>🔬</span> 量化圖表診斷報告
-          </h4>
-          <span id="modal-diag-badge" class="px-2 py-0.5 rounded text-[10px] font-bold font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-            綜合動能偏強
-          </span>
+      <!-- 互動 K 線圖區 -->
+      <div class="chart-section">
+        <div class="chart-toolbar">
+          <div class="segmented" role="group" aria-label="圖表引擎切換">
+            <button id="chart-mode-lwc" class="seg-btn active" type="button">K 線＋價位線</button>
+            <button id="chart-mode-tv" class="seg-btn" type="button">TradingView</button>
+          </div>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <button id="toggle-ma20-btn" class="seg-btn active" type="button">MA20</button>
+            <button id="toggle-ma50-btn" class="seg-btn active" type="button">MA50</button>
+          </div>
         </div>
+        <div id="chart-stage" class="chart-stage">
+          <div id="lwc-container" style="width:100%; height:100%;"></div>
+          <div id="tv-container" class="hidden" style="width:100%; height:100%;"></div>
+          <div id="chart-fallback" class="chart-fallback hidden"></div>
+        </div>
+        <div class="chart-legend">
+          <span><i class="legend-dash" style="border-color:#38BDF8"></i>阻力位</span>
+          <span><i class="legend-dash" style="border-color:#10B981"></i>支撐位</span>
+          <span><i class="legend-dash" style="border-color:#F43F5E"></i>止蝕線</span>
+          <span style="margin-left:auto;">MA20 琥珀 · MA50 蔚藍</span>
+        </div>
+      </div>
 
-        <!-- 4 維指標診斷網格 -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
-          <!-- 1. 均線形態 -->
-          <div class="p-2.5 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 space-y-1">
-            <span class="text-slate-400 block font-semibold text-[10px]">1. 均線趨勢結構</span>
-            <p id="diag-ma-text" class="text-slate-700 dark:text-slate-200 leading-snug">
-              載入中...
-            </p>
+      <!-- R/R 計算拆解 -->
+      <div class="drawer-card">
+        <div class="drawer-card-head">
+          <h3 class="drawer-card-title">R/R 計算拆解與技術指標</h3>
+          <span id="drawer-setup-summary" class="section-tag">—</span>
+        </div>
+        <div class="rr-bar-wrap">
+          <div class="rr-bar-labels num">
+            <span id="rr-risk-label" style="color:var(--coral)">下行風險 —</span>
+            <span id="rr-reward-label" style="color:var(--emerald)">上行潛力 —</span>
           </div>
+          <div class="rr-bar">
+            <div id="rr-bar-risk" class="rr-bar-risk" style="width:30%"></div>
+            <div id="rr-bar-reward" class="rr-bar-reward" style="width:70%"></div>
+          </div>
+        </div>
+        <div id="drawer-diag-grid" class="diag-metrics"></div>
+      </div>
 
-          <!-- 2. 籌碼與量能 -->
-          <div class="p-2.5 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 space-y-1">
-            <span class="text-slate-400 block font-semibold text-[10px]">2. 籌碼量價行為</span>
-            <p id="diag-volume-text" class="text-slate-700 dark:text-slate-200 leading-snug">
-              載入中...
-            </p>
+      <!-- 倉位風險試算器 -->
+      <div class="drawer-card">
+        <div class="drawer-card-head">
+          <h3 class="drawer-card-title">倉位風險試算器（富途 GTC 參考）</h3>
+          <button id="copy-futu-order-btn" class="ctrl-btn" type="button">複製參數</button>
+        </div>
+        <div class="calc-grid">
+          <div class="calc-field">
+            <label for="calc-account-input">帳戶本金 (USD)</label>
+            <input id="calc-account-input" class="field-input num" type="number" step="1000" min="1000" value="100000">
           </div>
+          <div class="calc-field">
+            <label for="calc-risk-input">單筆最大風險 (%)</label>
+            <input id="calc-risk-input" class="field-input num" type="number" step="0.1" min="0.1" max="10" value="0.5">
+          </div>
+        </div>
+        <div id="calc-results" class="calc-results"></div>
+        <div id="calc-futu-line" class="mono muted" style="font-size:10.5px;">—</div>
+      </div>
 
-          <!-- 3. 富途倉位 & 落盤參數試算 (Stop Limit + Trailing Stop + 自訂本金記憶) -->
-          <div class="p-2.5 rounded-xl bg-white dark:bg-slate-800/60 border border-orange-500/30 space-y-1.5">
-            <div class="flex items-center justify-between gap-1">
-              <span class="text-orange-400 font-bold text-[10px]">3. 🐂 富途落盤試算 (GTC)</span>
-              <button id="copy-futu-order-btn" class="px-1.5 py-0.5 rounded bg-orange-500/15 hover:bg-orange-500/25 text-orange-300 border border-orange-500/30 text-[9px] font-bold transition">📋 複製參數</button>
-            </div>
-            <div class="flex items-center gap-1.5 text-[10px] font-mono">
-              <label class="text-slate-400">本金$</label>
-              <input id="calc-account-input" type="number" step="1000" min="1000" class="w-20 bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded px-1.5 py-0.5 text-slate-800 dark:text-slate-100">
-              <label class="text-slate-400">風險%</label>
-              <input id="calc-risk-input" type="number" step="0.1" min="0.1" max="5" class="w-12 bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded px-1.5 py-0.5 text-slate-800 dark:text-slate-100">
-            </div>
-            <p id="diag-shares-text" class="text-emerald-400 font-mono font-bold leading-snug text-[10px]">
-              建議買入 -- 股
-            </p>
-            <p id="diag-futu-orders-text" class="text-slate-300 font-mono leading-snug text-[10px]">
-              Stop Limit: -- | Trailing Stop: --
-            </p>
-          </div>
+      <!-- 同板塊比較 -->
+      <div class="drawer-card">
+        <div class="drawer-card-head">
+          <h3 class="drawer-card-title">同板塊比較（點擊切換個股）</h3>
+          <span id="peer-sector-label" class="section-tag">—</span>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="peer-table">
+            <thead>
+              <tr>
+                <th>Ticker</th>
+                <th class="ta-right">現價</th>
+                <th class="ta-right">升跌幅</th>
+                <th class="ta-center">A/D</th>
+                <th class="ta-right">R/R</th>
+                <th class="ta-right">評分</th>
+              </tr>
+            </thead>
+            <tbody id="peer-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 操盤指南 Modal -->
+  <div id="guide-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="guide-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="guide-title">AlphaPulse · 量化指標與操盤指南</h3>
+        <button id="guide-close-btn" class="icon-btn" type="button" aria-label="關閉指南">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="guide-box">
+          <strong>綜合動能評分（全域排名）：</strong>
+          結合當日脈衝（封頂 −6/+8，權重 0.65）、D20/D50/D200 均線乖離、歐奈爾機構籌碼（A +6.5、B +3.5、C 0、D −6、E −10）、位階、量比與同板塊相對強度，並對過熱股（D20 &gt; 8%、RSI ≥ 75%、單日升 &gt; 8%）施加扣分。20 日平均成交額低於 2,000 萬美元分數減半。
+        </div>
+        <div class="guide-box">
+          <strong>大市閘機制（SPY Regime）：</strong><br>
+          • <strong>開</strong>：SPY &gt; 200MA 且 D20 &gt; −3%，順勢正常部署；<br>
+          • <strong>半倉</strong>：SPY &gt; 200MA 但 D20 ≤ −3%，控制總倉位；<br>
+          • <strong>關</strong>：SPY ≤ 200MA，系統性風險偏高，暫停多頭新開倉；<br>
+          • <strong>半倉試注</strong>：關閘期間若「企上 50MA／廣度轉強／單日升 ≥ +1.5%」至少兩項成立，僅提示以 1/4–1/2 注碼試注結構最完整一隻，絕不自動改寫落盤開關。
+        </div>
+        <div class="guide-box">
+          <strong>TOP 5 硬閘與一致性修正：</strong><br>
+          須符合 20 日均額 ≥ 2,000 萬美元、A/D 評級 A/B、D200 ≥ −4%、D20 &lt; 12%、Wilder's RSI(14) &lt; 73.0（已與「不宜」狀態門檻完全對齊）、R/R ≥ 1.8、52 週強勢條件，並排除 7 日內公佈業績股份。
+        </div>
+        <div class="guide-box">
+          <strong>隱私、備援與未來富途對接：</strong><br>
+          本終端零 API Key、零後端伺服器；每日由 GitHub Actions 驗證 Schema 及交易日單調遞增後先原子寫入。若偵測到異常數據或舊日期回退，會保留上一份有效數據並於右上角顯示黃色備援提示。可於 Top 5 專區直接匯出 JSON / CSV 訊號供富途 OpenD 接駁。
         </div>
       </div>
     </div>
   </div>
 
-  <!-- 說明指南彈窗 -->
-  <div id="guide-modal" class="fixed inset-0 bg-black/75 z-50 hidden flex items-center justify-center p-4 backdrop-blur-md">
-    <div class="glass-card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full max-h-[85vh] overflow-y-auto p-5 sm:p-6 shadow-2xl space-y-4 text-xs">
-      <div class="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
-        <h3 class="font-extrabold text-sm text-slate-900 dark:text-white flex items-center gap-1.5">
-          <span>📘</span> AlphaPulse · 操盤指南
-        </h3>
-        <button id="close-modal-btn" class="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center font-bold">✕</button>
-      </div>
-      <div class="space-y-3.5 text-slate-600 dark:text-slate-300 leading-relaxed font-sans">
-        <div class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 leading-relaxed">
-          <b># (全域排名)</b>：綜合分由高至低。當日升跌幅封頂 −6/+8 後權重 0.65，再加 D20/D50/D200（有封頂）、籌碼 A +6.5、B +3.5、C 0、D −6、E −10、位置、量能、同板塊相對強度；D20 高過 8 或 RSI≥75 會扣分。20 日平均成交額低過 2,000 萬美元，分數乘 0.5。篩選只藏行，不重排名次。
-        </div>
-        <div class="space-y-1">
-          <b class="text-slate-900 dark:text-white">大市閘機制 (SPY Market Regime)：</b>
-          <p>• <b class="text-emerald-400">開</b>：SPY &gt; 200MA 且 D20 &gt; −3%，順勢交易環境。</p>
-          <p>• <b class="text-amber-400">半倉</b>：SPY 高於 200MA 但 D20 ≤ −3%（回踩 20MA），控制槓桿與倉位。</p>
-          <p>• <b class="text-rose-400">關</b>：SPY 跌破 200MA 年線，系統性風險規避，停止建立多頭新倉。</p>
-          <p>• <b class="text-orange-400">關＋半倉試注</b>：閘門關嘅前提下，三個反轉訊號至少兩個同時成立先觸發——(1) SPY 企返上 50MA；(2) 市場廣度轉強（上升股票多過下跌股票，且 ≥50% 股票企上 20MA）；(3) SPY 單日升 ≥ +1.5%。觸發後只容許用正常注碼 1/4 至 1/2、只揀 TOP 5 入面結構最完整嗰隻（「確認」狀態優先，其次籌碼級別，再其次綜合分，介面會標明試注候選）、止蝕照系統位唔放寬、跌穿止蝕停手唔加注溝淡。冇「確認」候選就唔試注。SPY 企返上 200MA、閘門正式開，先恢復正常注碼。</p>
-        </div>
-        <div class="space-y-1">
-          <b class="text-slate-900 dark:text-white">🔥 今日核心推薦 TOP 5（五重國際量化漏斗）：</b>
-          <p>• <b class="text-purple-400">口袋支點 (Pocket Pivot)</b>：當日收升 ≥ 0.5%、量比 ≥ 1.05x 且成交量超越近 9 日最大陰燭量，主力大單吞噬賣壓。</p>
-          <p>• <b class="text-sky-400">極致量縮 (VDU)</b>：回踩 20MA 附近時量比 ≤ 0.65x，浮動籌碼鎖定、賣壓枯竭。</p>
-          <p>• <b class="text-emerald-400">Minervini 52週強者恆強</b>：距離 52 週高位 30% 以內，且高於 52 週低位 8% 以上，排除破底死貓彈。</p>
-          <p>• <b class="text-amber-400">不對稱盈虧比 (R:R ≥ 1.8)</b>：結合歐奈爾 A/B 級機構吸籌，卡片直接標明「建議買入區間 ($支撐～$現價)」。</p>
-        </div>
-        <div class="space-y-1">
-          <b class="text-slate-900 dark:text-white">歐奈爾機構籌碼評級 (IBD Acc/Dist A~E)：</b>
-          <p>• <b class="text-emerald-400">A / B</b>：量價關係極強，主力資金真金白銀吸籌。</p>
-          <p>• <b class="text-slate-400">C</b>：中性平衡。</p>
-          <p>• <b class="text-rose-400">D / E</b>：下跌放量或高位派發，散戶接盤（E 級直接剔除過閘資格）。</p>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <script>
-    let rawData = [];
-    let marketInfo = null;
-    let breadthInfo = null;
-    let sectorRotation = [];
-    let historyData = null;
-    let currentModalStock = null;
-    let watchlist = JSON.parse(localStorage.getItem('my_watchlist') || '[]');
-    let portfolio = JSON.parse(localStorage.getItem('my_portfolio') || '[]');
-    let calcAccountSize = Number(localStorage.getItem('calc_account') || 100000);
-    let calcRiskPct = Number(localStorage.getItem('calc_risk_pct') || 0.5);
-    let activeFilters = { 
-      sector: [], accdist: [], pos: [], cat: [], watchlistOnly: false,
-      gateMode: 'all'
-    };
-    let sortKey = 'rank';
-    let sortAsc = true;
-    let searchQuery = '';
-
-    // 📱 視圖模式記憶 (預設手機 Card，電腦 Table)
-    let isMobileScreen = window.innerWidth < 768;
-    let currentViewMode = localStorage.getItem('view_mode') || (isMobileScreen ? 'card' : 'table');
-
-    function applyViewMode(mode) {
-      currentViewMode = mode;
-      localStorage.setItem('view_mode', mode);
-      const cardContainer = document.getElementById('card-view-container');
-      const tableContainer = document.getElementById('table-view-container');
-      const cardBtn = document.getElementById('view-card-btn');
-      const tableBtn = document.getElementById('view-table-btn');
-
-      if (mode === 'card') {
-        cardContainer.classList.remove('hidden');
-        tableContainer.classList.add('hidden');
-        cardBtn.className = 'px-2.5 py-1 rounded-lg font-bold bg-emerald-500 text-white shadow-sm';
-        tableBtn.className = 'px-2.5 py-1 rounded-lg text-slate-400 hover:text-slate-200';
-      } else {
-        cardContainer.classList.add('hidden');
-        tableContainer.classList.remove('hidden');
-        tableBtn.className = 'px-2.5 py-1 rounded-lg font-bold bg-emerald-500 text-white shadow-sm';
-        cardBtn.className = 'px-2.5 py-1 rounded-lg text-slate-400 hover:text-slate-200';
-      }
-    }
-
-    document.getElementById('view-card-btn').addEventListener('click', () => applyViewMode('card'));
-    document.getElementById('view-table-btn').addEventListener('click', () => applyViewMode('table'));
-    applyViewMode(currentViewMode);
-
-    // 📱 手機折疊篩選面板開關
-    const toggleFilterBtn = document.getElementById('toggle-filter-panel-btn');
-    const filterPanel = document.getElementById('filter-panel');
-    toggleFilterBtn.addEventListener('click', () => {
-      filterPanel.classList.toggle('hidden');
-      const isExpanded = !filterPanel.classList.contains('hidden');
-      toggleFilterBtn.classList.toggle('bg-emerald-500/10', isExpanded);
-      toggleFilterBtn.classList.toggle('text-emerald-400', isExpanded);
-      toggleFilterBtn.classList.toggle('border-emerald-500/50', isExpanded);
-    });
-
-    // 🏆 TOP 5 專區收合開關
-    const toggleTop5Btn = document.getElementById('toggle-top5-btn');
-    const top5Container = document.getElementById('top5-cards-container');
-    toggleTop5Btn.addEventListener('click', () => {
-      const isHidden = top5Container.style.display === 'none';
-      if (isHidden) {
-        top5Container.style.display = '';
-        toggleTop5Btn.innerHTML = '收起 ▴';
-      } else {
-        top5Container.style.display = 'none';
-        toggleTop5Btn.innerHTML = '展開 ▾';
-      }
-    });
-
-    // 主題切換
-    const themeToggleBtn = document.getElementById('theme-toggle');
-    let isDark = localStorage.getItem('theme') !== 'light';
-    if (!isDark) document.documentElement.classList.remove('dark');
-    themeToggleBtn.textContent = isDark ? '🌙' : '☀️';
-
-    themeToggleBtn.addEventListener('click', () => {
-      document.documentElement.classList.toggle('dark');
-      isDark = document.documentElement.classList.contains('dark');
-      localStorage.setItem('theme', isDark ? 'dark' : 'light');
-      themeToggleBtn.textContent = isDark ? '🌙' : '☀️';
-    });
-
-    // Modal 開關
-    document.getElementById('guide-btn').addEventListener('click', () => document.getElementById('guide-modal').classList.remove('hidden'));
-    document.getElementById('close-modal-btn').addEventListener('click', () => document.getElementById('guide-modal').classList.add('hidden'));
-    document.getElementById('close-chart-btn').addEventListener('click', () => document.getElementById('chart-modal').classList.add('hidden'));
-
-    // 一鍵置頂
-    document.getElementById('mobile-scroll-top-btn').addEventListener('click', () => {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    });
-
-    // 一鍵複製
-    function copyFilteredTickers() {
-      const filtered = getFilteredData();
-      if (filtered.length === 0) return alert('目前沒有符合篩選的股票代號！');
-      const tickersText = filtered.map(d => d.ticker).join(', ');
-      navigator.clipboard.writeText(tickersText).then(() => {
-        const btn = document.getElementById('copy-btn');
-        const mBtn = document.getElementById('mobile-copy-btn');
-        const origText = btn ? btn.innerHTML : '';
-        const origMText = mBtn ? mBtn.innerHTML : '';
-        
-        if (btn) btn.innerHTML = `<span>✓</span> 已複製 ${filtered.length} 隻！`;
-        if (mBtn) mBtn.innerHTML = `<span>✓</span> 已複製 ${filtered.length} 隻！`;
-        
-        setTimeout(() => {
-          if (btn) btn.innerHTML = origText;
-          if (mBtn) mBtn.innerHTML = origMText;
-        }, 2000);
-      });
-    }
-
-    document.getElementById('copy-btn').addEventListener('click', copyFilteredTickers);
-    document.getElementById('mobile-copy-btn').addEventListener('click', copyFilteredTickers);
-
-    // 📊 打開專業圖表與深度診斷面板
-    function openChart(ticker) {
-      const stock = rawData.find(s => s.ticker === ticker) || (ticker === 'SPY' && marketInfo ? {
-        ticker: 'SPY',
-        name: 'SPDR S&P 500 ETF',
-        price: marketInfo.price || 0,
-        position: '大市指數',
-        acc_dist: 'A',
-        support: marketInfo.sma200 || 0,
-        stop_loss: ((marketInfo.sma200 || 0) * 0.98).toFixed(2),
-        resistance: ((marketInfo.price || 0) * 1.05).toFixed(2),
-        rr_ratio: 2.5,
-        d20: marketInfo.d20 || 0,
-        d50: 0,
-        d200: marketInfo.d200 || 0,
-        rsi: 55,
-        vol_ratio: 1.0
-      } : null);
-
-      if (!stock) return;
-
-      document.getElementById('modal-ticker').textContent = stock.ticker;
-      document.getElementById('modal-price').textContent = '$' + stock.price;
-      document.getElementById('modal-badge').textContent = stock.position;
-      
-      const accSpan = document.getElementById('modal-accdist');
-      accSpan.textContent = `籌碼 ${stock.acc_dist}`;
-      accSpan.className = 'px-2 py-0.5 rounded-lg text-[10px] font-black font-mono ' + (
-        stock.acc_dist === 'A' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' :
-        stock.acc_dist === 'B' ? 'bg-teal-500/20 text-teal-400 border border-teal-500/30' :
-        stock.acc_dist === 'E' ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30' :
-        stock.acc_dist === 'D' ? 'bg-orange-500/20 text-orange-400 border border-orange-500/30' :
-        'text-slate-400 bg-slate-800'
-      );
-
-      document.getElementById('modal-support').textContent = '$' + stock.support;
-      document.getElementById('modal-stoploss').textContent = '$' + stock.stop_loss;
-      document.getElementById('modal-resistance').textContent = '$' + stock.resistance;
-      document.getElementById('modal-rr').textContent = `${stock.rr_ratio} : 1`;
-
-      // 視覺化盈虧比進度條計算
-      const priceNum = Number(stock.price);
-      const stopNum = Number(stock.stop_loss);
-      const resNum = Number(stock.resistance);
-      const riskDist = Math.max(priceNum - stopNum, 0.01);
-      const rewardDist = Math.max(resNum - priceNum, 0.01);
-      const totalSpan = riskDist + rewardDist;
-      const riskPct = Math.round((riskDist / totalSpan) * 100);
-      const rewardPct = 100 - riskPct;
-
-      document.getElementById('bar-risk-pct').textContent = `-${((riskDist / priceNum) * 100).toFixed(1)}%`;
-      document.getElementById('bar-reward-pct').textContent = `+${((rewardDist / priceNum) * 100).toFixed(1)}%`;
-      document.getElementById('rr-bar-risk').style.width = `${riskPct}%`;
-      document.getElementById('rr-bar-reward').style.width = `${rewardPct}%`;
-
-      // 🔬 四維量化圖表診斷生成
-      let maDiagnosis = '';
-      const w52Info = stock.dist_52w_high ? `（距52週高 ${stock.dist_52w_high}% · 距52週低 +${stock.dist_52w_low}%）` : '';
-      if (stock.d20 >= -2 && stock.d20 <= 3) {
-        maDiagnosis = `股價在 20MA 附近 (${stock.d20 > 0 ? '+' : ''}${stock.d20}%) 健康回踩，下方支撐密集 ${w52Info}。`;
-      } else if (stock.d20 > 8) {
-        maDiagnosis = `股價已遠離 20MA (+${stock.d20}%) 處於短線延伸過熱，不宜追高 ${w52Info}。`;
-      } else {
-        maDiagnosis = `均線結構 D20: ${stock.d20}%, D50: ${stock.d50}%, D200: ${stock.d200}% ${w52Info}。`;
-      }
-      document.getElementById('diag-ma-text').textContent = maDiagnosis;
-
-      let volDiagnosis = '';
-      const quantTags = [];
-      if (stock.is_pocket_pivot) quantTags.push('🔥口袋支點搶籌');
-      if (stock.is_vdu) quantTags.push('💧VDU極致縮量');
-      if (stock.is_smooth) quantTags.push('✨平滑推升動能');
-      const quantTagStr = quantTags.length > 0 ? `【${quantTags.join(' · ')}】` : '';
-      if (stock.acc_dist === 'A' || stock.acc_dist === 'B') {
-        volDiagnosis = `${quantTagStr} 過去 20 日機構主力持續吸籌 (評級 ${stock.acc_dist})，今日量比 ${stock.vol_ratio || 1.0}x，量價結構穩健。`;
-      } else if (stock.acc_dist === 'D' || stock.acc_dist === 'E') {
-        volDiagnosis = `籌碼評級為 ${stock.acc_dist}，顯示下跌或高位有主力派發跡象，需留意反彈受阻風險。`;
-      } else {
-        volDiagnosis = `${quantTagStr} 籌碼中性持平 (評級 C)，今日量比 ${stock.vol_ratio || 1.0}x，待放量方向確認。`;
-      }
-      document.getElementById('diag-volume-text').textContent = volDiagnosis;
-
-      currentModalStock = stock;
-      const evBadge = document.getElementById('modal-event-badge');
-      if (evBadge) {
-        if (stock.event === 'Block' || stock.event === 'Soon') {
-          evBadge.classList.remove('hidden');
-          evBadge.className = 'px-2 py-0.5 rounded-lg text-[10px] font-bold font-sans ' + (
-            stock.event === 'Block'
-              ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
-              : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-          );
-          evBadge.textContent = stock.days_to_earnings != null
-            ? `⚠️ ${stock.days_to_earnings}日後業績 (${stock.event_date || ''})`
-            : '⚠️ 臨近業績';
-        } else {
-          evBadge.classList.add('hidden');
-        }
-      }
-      const pfBtn = document.getElementById('modal-portfolio-btn');
-      if (pfBtn) {
-        const existingPf = portfolio.find(p => p.ticker === stock.ticker);
-        pfBtn.innerHTML = existingPf ? '<span>💼</span> 編輯持倉' : '<span>💼</span> 記持倉';
-      }
-      updateFutuCalculatorUI(stock);
-
-      // 富途與 TradingView 跳轉
-      document.getElementById('modal-futu-link').href = `futunn://stock?symbol=US.${stock.ticker}`;
-      document.getElementById('modal-tv-link').href = `https://www.tradingview.com/chart/?symbol=${stock.ticker}`;
-      document.getElementById('chart-modal').classList.remove('hidden');
-
-      document.getElementById('tv-chart-container').innerHTML = '';
-      new TradingView.widget({
-        "autosize": true,
-        "symbol": stock.ticker,
-        "interval": "D",
-        "timezone": "Asia/Hong_Kong",
-        "theme": isDark ? "dark" : "light",
-        "style": "1",
-        "locale": "zh_TW",
-        "container_id": "tv-chart-container",
-        "studies": ["MASimple@tv-basicstudies", "MASimple@tv-basicstudies", "RSI@tv-basicstudies"]
-      });
-    }
-
-    // 🔥 動態渲染今日交易推薦卡片（每日依據真實數據浮動，不硬寫固定隻數）
-    function renderRecommendedCards() {
-      const container = document.getElementById('top5-cards-container');
-      if (!container) return;
-
-      const recStocks = rawData.filter(d => d.watch_rank !== null).sort((a, b) => a.watch_rank - b.watch_rank);
-      const recEl = document.getElementById('recommended-count'); if (recEl) recEl.textContent = recStocks.length;
-      const countBtn = document.getElementById('count-recommended-btn');
-      if (countBtn) countBtn.textContent = recStocks.length;
-
-      if (recStocks.length === 0) {
-        container.innerHTML = `<div class="col-span-full text-center py-6 text-slate-400 text-xs font-mono">今日大市閘或個股硬閘下，未有符合高盈虧比低吸條件的推薦股票，建議持幣觀望。</div>`;
-        return;
-      }
-
-      const medals = ['🥇 #1', '🥈 #2', '🥉 #3', '⭐ #4', '⭐ #5'];
-
-      container.innerHTML = recStocks.map((s, idx) => {
-        const changeVal = Number(s.daily_change);
-        const changeColor = changeVal >= 0 ? 'text-emerald-400' : 'text-rose-400';
-        
-        const isClosedRegime = marketInfo && marketInfo.regime === 'closed';
-        const isHalfRegime = marketInfo && marketInfo.regime === 'half';
-        const probeCandidate = (marketInfo && marketInfo.probe_active) ? marketInfo.probe_candidate : null;
-        const isProbeCandidate = !!(probeCandidate && probeCandidate.ticker === s.ticker);
-        let reason = '';
-        if (s.setup_tag.includes('口袋支點')) {
-          reason = `🔥 口袋支點搶籌，買盤超越近 9 日最大陰燭量（籌碼 ${s.acc_dist} 級）。`;
-        } else if (s.setup_tag.includes('極致量縮')) {
-          reason = `💧 VDU 極致縮量，20MA 回踩收斂，浮額鎖定（籌碼 ${s.acc_dist} 級）。`;
-        } else if (s.setup_tag.includes('回踩') && s.setup_tag.includes('收斂')) {
-          reason = `20MA 精準回踩兼縮量收斂，主力 ${s.acc_dist} 級吸籌，R:R ${s.rr_ratio}:1。`;
-        } else if (s.setup_tag.includes('回踩')) {
-          reason = `回踩月線支撐確認，多頭趨勢明確（籌碼 ${s.acc_dist} 級）。`;
-        } else {
-          reason = `窄幅蓄勢整理，主力 ${s.acc_dist} 級吸籌，盈虧比達 ${s.rr_ratio}:1。`;
-        }
-
-        return `
-        <div class="glass-card card-tap-feedback rounded-2xl p-3 shadow-lg border border-slate-700/80 hover:border-amber-500/50 space-y-2 flex flex-col justify-between cursor-pointer min-w-[240px] sm:min-w-0 shrink-0" onclick="openChart('${s.ticker}')">
-          <div class="space-y-1.5">
-            <!-- 頂部名次與代號 -->
-            <div class="flex items-center justify-between">
-              <span class="px-2 py-0.5 rounded-md text-[10px] font-black font-mono bg-amber-500/20 text-amber-400 border border-amber-500/30">
-                ${medals[idx] || '#' + s.watch_rank}
-              </span>
-              <span class="text-[11px] font-mono font-bold ${changeColor}">
-                ${changeVal > 0 ? '+' : ''}${changeVal.toFixed(2)}%
-              </span>
-            </div>
-
-            <div class="flex items-baseline justify-between pt-0.5">
-              <div>
-                <span class="font-black text-slate-900 dark:text-white font-mono text-lg tracking-wide">${s.ticker}</span>
-                <span class="text-[10px] text-slate-400 block font-sans">${s.sector}</span>
-              </div>
-              <span class="text-sm font-bold font-mono text-slate-100">$${s.price}</span>
-            </div>
-
-            <!-- 標籤欄 -->
-            <div class="flex items-center gap-1 flex-wrap text-[10px]">
-              <span class="px-1.5 py-0.2 rounded font-mono font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">籌碼 ${s.acc_dist}</span>
-              <span class="px-1.5 py-0.2 rounded font-medium bg-slate-800 text-slate-300 border border-slate-700/60">${s.setup_tag}</span>
-              ${isProbeCandidate ? '<span class="px-1.5 py-0.2 rounded font-bold bg-orange-500/20 text-orange-300 border border-orange-500/40">🧪 試注候選</span>' : ''}
-              ${getEventBadgeHtml(s)}
-            </div>
-
-            <!-- 量化短評 -->
-            <p class="text-[10px] text-slate-300 dark:text-slate-300 leading-relaxed pt-0.5">
-              ${reason}
-            </p>
-          </div>
-
-          <!-- 操盤點位微網格 -->
-          <div class="pt-2 border-t border-slate-700/50 space-y-1.5">
-            <div class="px-2 py-1 rounded-lg ${isClosedRegime ? 'bg-slate-800/80 border border-slate-700' : 'bg-emerald-500/10 border border-emerald-500/25'} flex items-center justify-between text-[10px] font-mono">
-              <span class="text-slate-400 font-sans">${isProbeCandidate ? '🧪 試注區 (注碼 1/4–1/2)' : (isClosedRegime ? '👀 觀察參考位' : (isHalfRegime ? '🎯 半倉買入區' : '🎯 建議買入區'))}</span>
-              <b class="${isClosedRegime ? 'text-slate-300' : 'text-emerald-400'}">$${s.support} ～ $${s.price}</b>
-            </div>
-            <div class="grid grid-cols-3 gap-1 text-[10px] font-mono text-center bg-slate-900/60 p-1.5 rounded-xl border border-slate-800/80">
-              <div>
-                <span class="text-slate-500 block text-[9px] font-sans">止蝕 / 追蹤</span>
-                <b class="text-rose-400">$${s.stop_loss}</b>
-                <span class="block text-[9px] text-amber-400/90">追蹤 ${s.trailing_stop_pct}%</span>
-              </div>
-              <div>
-                <span class="text-slate-500 block text-[9px] font-sans">目標阻力</span>
-                <b class="text-teal-400">$${s.resistance}</b>
-              </div>
-              <div>
-                <span class="text-slate-500 block text-[9px] font-sans">盈虧比</span>
-                <b class="text-amber-400">${s.rr_ratio}:1</b>
-              </div>
-            </div>
-
-            <!-- 操作按鈕 -->
-            <div class="flex items-center gap-1.5 pt-0.5">
-              <button class="flex-1 py-1 text-[11px] font-bold rounded-lg bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 border border-emerald-500/30 transition flex items-center justify-center gap-1" onclick="openChart('${s.ticker}'); event.stopPropagation();">
-                <span>📊</span> 圖表分析
-              </button>
-              <a href="futunn://stock?symbol=US.${s.ticker}" class="px-2 py-1 text-[11px] font-bold rounded-lg bg-orange-500/10 text-orange-400 hover:bg-orange-500/20 border border-orange-500/30 transition flex items-center justify-center" onclick="event.stopPropagation();" title="富途牛牛 App 下單">
-                <span>🐂</span>
-              </a>
-            </div>
-          </div>
-        </div>
-        `;
-      }).join('');
-    }
-
-    // 抓取數據
-    fetch('screener_data.json?t=' + new Date().getTime())
-      .then(r => r.json())
-      .then(payload => {
-        let stocks = [];
-        if (Array.isArray(payload)) {
-          stocks = payload;
-          marketInfo = null;
-        } else {
-          stocks = payload.stocks || [];
-          marketInfo = payload.market || null;
-          breadthInfo = payload.breadth || null;
-          sectorRotation = Array.isArray(payload.sector_rotation) ? payload.sector_rotation : [];
-          if (payload.updated_at) {
-            document.getElementById('header-date').textContent = payload.updated_at;
-          }
-          const mDateBadge = document.getElementById('market-date-badge');
-          if (mDateBadge && payload.market_date) {
-            mDateBadge.textContent = '美股交易日 ' + payload.market_date;
-            mDateBadge.classList.remove('hidden');
-          }
-        }
-        if (!payload.updated_at && stocks.length > 0 && stocks[0].updated_at) {
-          document.getElementById('header-date').textContent = stocks[0].updated_at;
-        }
-        updateMarketBanner(marketInfo);
-
-        rawData = stocks.map(d => {
-          const p = d.price ? Number(d.price) : 0;
-          const sl = Number(d.stop_loss || 0);
-          const atr14 = typeof d.atr14 === 'number' ? d.atr14 : Number((p * 0.025).toFixed(2));
-          const atrPct = typeof d.atr_pct === 'number' ? d.atr_pct : (p > 0 ? Number(((atr14 / p) * 100).toFixed(2)) : 2.5);
-          return {
-            rank: d.rank || 999,
-            watch_rank: (d.watch_rank === null || d.watch_rank === undefined) ? null : Number(d.watch_rank),
-            eligible: !!d.eligible,
-            setup_tag: d.setup_tag || '',
-            score: typeof d.score === 'number' ? d.score : 0,
-            ticker: d.ticker || '',
-            name: d.name || d.ticker || '',
-            price: p.toFixed(2),
-            daily_change: typeof d.daily_change === 'number' ? d.daily_change : 0,
-            category: d.category || '睇位',
-            position: d.position || '中性',
-            sector: d.sector || '綜合 / 其他',
-            acc_dist: d.acc_dist || 'C',
-            support: d.support || 0,
-            stop_loss: sl,
-            stop_limit_price: typeof d.stop_limit_price === 'number' ? d.stop_limit_price : Number((sl * 0.996).toFixed(2)),
-            atr14: atr14,
-            atr_pct: atrPct,
-            trailing_stop_pct: typeof d.trailing_stop_pct === 'number' ? d.trailing_stop_pct : Number(Math.min(Math.max(atrPct * 1.5, 2.0), 12.0).toFixed(1)),
-            trailing_stop_amt: typeof d.trailing_stop_amt === 'number' ? d.trailing_stop_amt : Number((atr14 * 1.5).toFixed(2)),
-            resistance: d.resistance || 0,
-            rr_ratio: d.rr_ratio || 1.0,
-            d20: typeof d.d20 === 'number' ? d.d20 : 0,
-            d50: typeof d.d50 === 'number' ? d.d50 : 0,
-            d200: typeof d.d200 === 'number' ? d.d200 : 0,
-            rsi: typeof d.rsi === 'number' ? d.rsi : 50,
-            iv: typeof d.iv === 'number' ? d.iv : 0,
-            event: d.event || 'Clear',
-            event_date: d.event_date || '',
-            days_to_earnings: (d.days_to_earnings === null || d.days_to_earnings === undefined) ? null : Number(d.days_to_earnings),
-            vol_ratio: typeof d.vol_ratio === 'number' ? d.vol_ratio : 1.0,
-            high_52w: d.high_52w || 0,
-            low_52w: d.low_52w || 0,
-            dist_52w_high: typeof d.dist_52w_high === 'number' ? d.dist_52w_high : 0,
-            dist_52w_low: typeof d.dist_52w_low === 'number' ? d.dist_52w_low : 0,
-            is_pocket_pivot: !!d.is_pocket_pivot,
-            is_vdu: !!d.is_vdu,
-            is_smooth: !!d.is_smooth
-          };
-        });
-
-        let upCount = 0, downCount = 0, accCount = 0;
-        let eligibleCount = 0, watchCount = 0;
-        rawData.forEach(d => {
-          if (d.daily_change > 0) upCount++;
-          else if (d.daily_change < 0) downCount++;
-          if (d.acc_dist === 'A' || d.acc_dist === 'B') accCount++;
-          if (d.eligible) eligibleCount++;
-          if (d.watch_rank !== null) watchCount++;
-        });
-
-        const elUp = document.getElementById('stats-up');
-        if (elUp) elUp.textContent = `▲ ${upCount} 升`;
-        const elDown = document.getElementById('stats-down');
-        if (elDown) elDown.textContent = `▼ ${downCount} 跌`;
-        const elAcc = document.getElementById('stats-acc');
-        if (elAcc) elAcc.textContent = accCount;
-
-        document.getElementById('count-all').textContent = rawData.length;
-        document.getElementById('count-eligible').textContent = eligibleCount;
-        
-
-        updateBreadthAndSectors();
-        updateWatchlistCount();
-        updatePortfolioCount();
-        renderRecommendedCards();
-        renderSectorButtons();
-        syncViewButtons();
-        applyFiltersAndRender();
-        fetchHistoryPicks();
-      })
-      .catch(err => {
-        console.error('讀取數據失敗:', err);
-        const tbody = document.getElementById('table-body');
-        if (tbody) tbody.innerHTML = `<tr><td colspan="15" class="p-8 text-center text-rose-400 font-sans">數據讀取異常，請重新整理網頁。</td></tr>`;
-      });
-
-    function updateMarketBanner(m) {
-      const el = document.getElementById('market-regime');
-      const detail = document.getElementById('market-detail');
-      if (!el) return;
-      if (!m) {
-        el.textContent = '大市：—';
-        detail.textContent = 'SPY 數據更新中...';
-        return;
-      }
-      const label = m.regime_label || ({ open: '開', half: '半倉', closed: '關' }[m.regime] || '—');
-      el.textContent = '大市：' + label;
-      el.className = 'px-2.5 py-0.5 rounded-md font-black tracking-wide text-xs ' + (
-        m.regime === 'open' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40' :
-        m.regime === 'half' ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40' :
-        'bg-rose-500/20 text-rose-400 border border-rose-500/40'
-      );
-      const bits = [];
-      if (m.price != null) bits.push('SPY $' + m.price);
-      if (m.d20 != null) bits.push('D20 ' + (m.d20 > 0 ? '+' : '') + m.d20 + '%');
-      if (m.d200 != null) bits.push('D200 ' + (m.d200 > 0 ? '+' : '') + m.d200 + '%');
-      
-      detail.textContent = bits.join(' · ');
-
-      // 同步更新自動交易狀態徽章與 TOP 5 風控警示模式
-      const atBadge = document.getElementById('autotrade-status-badge');
-      const top5Sec = document.getElementById('top5-section');
-      const top5Title = document.getElementById('top5-title-text');
-      const top5Sub = document.getElementById('top5-subtitle-text');
-      const top5Pill = document.getElementById('top5-pill-badge');
-
-      const probeBadge = document.getElementById('probe-badge');
-      if (probeBadge) probeBadge.classList.toggle('hidden', !m.probe_active);
-      if (m.regime === 'closed' && m.probe_active) {
-        const cand = m.probe_candidate;
-        if (atBadge) {
-          atBadge.textContent = '🧪 半倉試注：只用正常注碼 1/4–1/2' + (cand ? '，候選 ' + cand.ticker : '，暫無確認候選');
-          atBadge.className = 'px-2 py-1 rounded-lg bg-orange-500/15 text-orange-300 border border-orange-500/40 font-sans text-[10px] font-bold';
-        }
-        if (top5Sec) {
-          top5Sec.classList.remove('border-amber-500/25');
-          top5Sec.classList.add('border-orange-500/50');
-        }
-        if (top5Title) top5Title.textContent = '🧪 大市關閘＋半倉試注 · 只試一隻';
-        if (top5Sub) top5Sub.textContent = cand
-          ? ('反轉訊號成立 ' + (m.probe_signal_count || 0) + '/3：只用正常注碼 1/4 至 1/2 試注候選 ' + cand.ticker + '，止蝕 $' + cand.stop_loss + ' 照系統位唔放寬，跌穿停手唔加注；其餘 TOP 5 只作觀察')
-          : '反轉訊號成立，但 TOP 5 暫無「確認」候選，唔試注，全部只作觀察';
-        if (top5Pill) top5Pill.className = 'px-1.5 py-0.2 rounded text-[10px] font-mono font-bold bg-orange-500/20 text-orange-300 border border-orange-500/40';
-      } else if (m.regime === 'closed') {
-        if (atBadge) {
-          atBadge.textContent = '🤖 自動交易：暫停開倉 (倉位 0%)';
-          atBadge.className = 'px-2 py-1 rounded-lg bg-rose-500/15 text-rose-300 border border-rose-500/40 font-sans text-[10px] font-bold';
-        }
-        if (top5Sec) {
-          top5Sec.classList.remove('border-amber-500/25');
-          top5Sec.classList.add('border-rose-500/40');
-        }
-        if (top5Title) top5Title.textContent = '🛡️ 大市關閘 · 今日觀察候選 (暫停新開倉)';
-        if (top5Sub) top5Sub.textContent = 'SPY 跌穿 200MA 觸發大市風控：以下 5 隻僅供加入觀察名單，待大市重返 200MA 以上再部署進場';
-        if (top5Pill) top5Pill.className = 'px-1.5 py-0.2 rounded text-[10px] font-mono font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40';
-      } else if (m.regime === 'half') {
-        if (atBadge) {
-          atBadge.textContent = '🤖 自動交易：半倉模式 (倉位 50%)';
-          atBadge.className = 'px-2 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/40 font-sans text-[10px] font-bold';
-        }
-        if (top5Title) top5Title.textContent = '⚠️ 今日核心推薦 TOP 5 (半倉風控)';
-      } else {
-        if (atBadge) {
-          atBadge.textContent = '🤖 自動交易：正常開倉 (倉位 100%)';
-          atBadge.className = 'px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 font-sans text-[10px] font-bold';
-        }
-      }
-    }
-
-    function syncViewButtons() {
-      const mode = activeFilters.gateMode;
-      const map = {
-        all: 'show-all-btn',
-        recommended: 'recommended-only-btn',
-        eligible: 'eligible-only-btn',
-        portfolio: 'portfolio-tab-btn',
-        history: 'history-tab-btn'
-      };
-      Object.entries(map).forEach(([k, id]) => {
-        const b = document.getElementById(id);
-        if (!b) return;
-        const on = mode === k;
-        b.classList.toggle('border-emerald-500', on);
-        b.classList.toggle('bg-emerald-500/10', on);
-        b.classList.toggle('text-emerald-400', on);
-        b.classList.toggle('font-bold', on);
-        if (!on) {
-          b.classList.add('border-slate-200', 'dark:border-slate-800', 'text-slate-400');
-          b.classList.remove('text-emerald-400', 'font-bold');
-        }
-      });
-
-      const pfPanel = document.getElementById('portfolio-panel');
-      const histPanel = document.getElementById('history-panel');
-      const cardContainer = document.getElementById('card-view-container');
-      const tableContainer = document.getElementById('table-view-container');
-
-      if (mode === 'portfolio') {
-        if (pfPanel) pfPanel.classList.remove('hidden');
-        if (histPanel) histPanel.classList.add('hidden');
-        if (cardContainer) cardContainer.classList.add('hidden');
-        if (tableContainer) tableContainer.classList.add('hidden');
-        renderPortfolioPanel();
-      } else if (mode === 'history') {
-        if (pfPanel) pfPanel.classList.add('hidden');
-        if (histPanel) histPanel.classList.remove('hidden');
-        if (cardContainer) cardContainer.classList.add('hidden');
-        if (tableContainer) tableContainer.classList.add('hidden');
-        renderHistoryPanel();
-      } else {
-        if (pfPanel) pfPanel.classList.add('hidden');
-        if (histPanel) histPanel.classList.add('hidden');
-        applyViewMode(currentViewMode);
-      }
-    }
-
-    document.getElementById('show-all-btn').addEventListener('click', () => {
-      activeFilters.gateMode = 'all';
-      sortKey = 'rank';
-      sortAsc = true;
-      syncViewButtons();
-      applyFiltersAndRender();
-    });
-    document.getElementById('recommended-only-btn').addEventListener('click', () => {
-      activeFilters.gateMode = 'recommended';
-      sortKey = 'watch_rank';
-      sortAsc = true;
-      syncViewButtons();
-      applyFiltersAndRender();
-    });
-    document.getElementById('eligible-only-btn').addEventListener('click', () => {
-      activeFilters.gateMode = 'eligible';
-      syncViewButtons();
-      applyFiltersAndRender();
-    });
-    
-
-    // 動態生成板塊按鈕
-    function renderSectorButtons() {
-      const sectorContainer = document.getElementById('filter-sector');
-      if (!sectorContainer) return;
-      const counts = {};
-      rawData.forEach(d => {
-        counts[d.sector] = (counts[d.sector] || 0) + 1;
-      });
-
-      const sectors = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
-
-      let html = `<button data-group="sector" data-val="全部" class="filter-btn ${activeFilters.sector.length === 0 ? 'active border-emerald-500 bg-emerald-500/10 text-emerald-400 font-bold' : 'border-slate-200 dark:border-slate-800 text-slate-400'} px-2.5 py-0.5 rounded-lg border shrink-0 transition">全部</button>`;
-
-      sectors.forEach(sec => {
-        const isSelected = activeFilters.sector.includes(sec);
-        const activeClass = isSelected 
-          ? 'border-emerald-500 bg-emerald-500/10 text-emerald-400 font-bold ring-1 ring-emerald-500/50' 
-          : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60';
-        html += `<button data-group="sector" data-val="${sec}" class="filter-btn px-2.5 py-1 rounded-lg border ${activeClass} shrink-0 transition">${sec} <span class="text-[10px] opacity-60">(${counts[sec]})</span></button>`;
-      });
-
-      sectorContainer.innerHTML = html;
-
-      sectorContainer.querySelectorAll('.filter-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const val = btn.dataset.val;
-          if (val === '全部') {
-            activeFilters.sector = [];
-          } else {
-            if (activeFilters.sector.includes(val)) {
-              activeFilters.sector = activeFilters.sector.filter(s => s !== val);
-            } else {
-              activeFilters.sector.push(val);
-            }
-          }
-          renderSectorButtons();
-          updateFilterActiveBadge();
-          applyFiltersAndRender();
-        });
-      });
-    }
-
-    function toggleWatchlist(ticker, e) {
-      if (e) e.stopPropagation();
-      if (watchlist.includes(ticker)) {
-        watchlist = watchlist.filter(t => t !== ticker);
-      } else {
-        watchlist.push(ticker);
-      }
-      localStorage.setItem('my_watchlist', JSON.stringify(watchlist));
-      updateWatchlistCount();
-      applyFiltersAndRender();
-    }
-
-    function updateWatchlistCount() {
-      document.getElementById('watchlist-count').textContent = watchlist.length;
-    }
-
-    function toggleWatchlistFilter() {
-      activeFilters.watchlistOnly = !activeFilters.watchlistOnly;
-      const btn = document.getElementById('watchlist-filter-btn');
-      const mBtn = document.getElementById('mobile-watchlist-btn');
-      if (activeFilters.watchlistOnly) {
-        btn.classList.add('border-amber-500', 'text-amber-400', 'bg-amber-500/15', 'font-bold');
-        btn.classList.remove('border-slate-200', 'dark:border-slate-800', 'text-slate-400');
-        mBtn.classList.add('bg-amber-500/20', 'ring-1', 'ring-amber-500');
-      } else {
-        btn.classList.remove('border-amber-500', 'text-amber-400', 'bg-amber-500/15', 'font-bold');
-        btn.classList.add('border-slate-200', 'dark:border-slate-800', 'text-slate-400');
-        mBtn.classList.remove('bg-amber-500/20', 'ring-1', 'ring-amber-500');
-      }
-      applyFiltersAndRender();
-    }
-
-    document.getElementById('watchlist-filter-btn').addEventListener('click', toggleWatchlistFilter);
-    document.getElementById('mobile-watchlist-btn').addEventListener('click', toggleWatchlistFilter);
-
-    document.getElementById('search-input').addEventListener('input', (e) => {
-      searchQuery = e.target.value.trim().toUpperCase();
-      applyFiltersAndRender();
-    });
-
-    document.querySelectorAll('.filter-btn:not([data-group="sector"])').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const group = btn.dataset.group;
-        const val = btn.dataset.val;
-
-        if (val === '全部') {
-          activeFilters[group] = [];
-          document.querySelectorAll(`[data-group="${group}"]`).forEach(b => b.classList.remove('border-emerald-500', 'bg-emerald-500/10', 'text-emerald-400', 'font-bold'));
-          btn.classList.add('border-emerald-500', 'bg-emerald-500/10', 'text-emerald-400', 'font-bold');
-        } else {
-          const allBtn = document.querySelector(`[data-group="${group}"][data-val="全部"]`);
-          if (allBtn) allBtn.classList.remove('border-emerald-500', 'bg-emerald-500/10', 'text-emerald-400', 'font-bold');
-
-          if (activeFilters[group].includes(val)) {
-            activeFilters[group] = activeFilters[group].filter(item => item !== val);
-            btn.classList.remove('ring-2', 'ring-emerald-500', 'font-bold', 'text-emerald-400');
-          } else {
-            activeFilters[group].push(val);
-            btn.classList.add('ring-2', 'ring-emerald-500', 'font-bold', 'text-emerald-400');
-          }
-        }
-        updateFilterActiveBadge();
-        applyFiltersAndRender();
-      });
-    });
-
-    function updateFilterActiveBadge() {
-      const hasActive = activeFilters.sector.length > 0 || activeFilters.accdist.length > 0 || activeFilters.pos.length > 0 || activeFilters.cat.length > 0;
-      const badge = document.getElementById('filter-active-badge');
-      if (badge) badge.classList.toggle('hidden', !hasActive);
-    }
-
-    document.getElementById('clear-btn').addEventListener('click', () => {
-      activeFilters = { sector: [], accdist: [], pos: [], cat: [], watchlistOnly: false, gateMode: 'all' };
-      document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('ring-2', 'ring-emerald-500', 'font-bold', 'text-emerald-400'));
-      document.getElementById('watchlist-filter-btn').classList.remove('ring-2', 'ring-amber-500', 'bg-amber-500/20');
-      document.querySelectorAll(`[data-val="全部"]`).forEach(b => b.classList.add('border-emerald-500', 'bg-emerald-500/10', 'text-emerald-400', 'font-bold'));
-      document.getElementById('search-input').value = '';
-      searchQuery = '';
-      sortKey = 'rank';
-      sortAsc = true;
-      renderSectorButtons();
-      syncViewButtons();
-      updateFilterActiveBadge();
-      applyFiltersAndRender();
-    });
-
-    function getFilteredData() {
-      return rawData.filter(d => {
-        if (activeFilters.gateMode === 'recommended' && (d.watch_rank === null || d.watch_rank === undefined)) return false;
-        if (activeFilters.gateMode === 'eligible' && !d.eligible) return false;
-        if (activeFilters.gateMode === 'watch' && (d.watch_rank === null || d.watch_rank === undefined)) return false;
-        if (activeFilters.watchlistOnly && !watchlist.includes(d.ticker)) return false;
-        if (searchQuery && !d.ticker.includes(searchQuery)) return false;
-        if (activeFilters.sector.length > 0 && !activeFilters.sector.includes(d.sector)) return false;
-        if (activeFilters.accdist.length > 0 && !activeFilters.accdist.includes(d.acc_dist)) return false;
-        if (activeFilters.pos.length > 0 && !activeFilters.pos.includes(d.position)) return false;
-        if (activeFilters.cat.length > 0 && !activeFilters.cat.includes(d.category)) return false;
-        return true;
-      });
-    }
-
-    function applyFiltersAndRender() {
-      let filtered = getFilteredData();
-
-      filtered.sort((a, b) => {
-        let valA = a[sortKey];
-        let valB = b[sortKey];
-        const aNull = valA === null || valA === undefined || valA === '';
-        const bNull = valB === null || valB === undefined || valB === '';
-        if (aNull && bNull) return (a.ticker || '').localeCompare(b.ticker || '');
-        if (aNull) return 1;
-        if (bNull) return -1;
-        if (typeof valA === 'string') return sortAsc ? valA.localeCompare(valB) : valB.localeCompare(valA);
-        return sortAsc ? (valA - valB) : (valB - valA);
-      });
-
-      render(filtered);
-    }
-
-    function sortBy(key) {
-      if (sortKey === key) sortAsc = !sortAsc;
-      else { 
-        sortKey = key; 
-        sortAsc = (key === 'rank' || key === 'watch_rank' || key === 'ticker'); 
-      }
-      applyFiltersAndRender();
-    }
-
-    function getSetupBadgeClass(tag) {
-      if (!tag) return 'text-slate-400 border-slate-700/50';
-      if (tag.includes('口袋支點')) return 'bg-purple-500/20 text-purple-300 border-purple-500/40 font-bold';
-      if (tag.includes('極致量縮')) return 'bg-sky-500/20 text-sky-300 border-sky-500/40 font-semibold';
-      if (tag.includes('回踩') || tag.includes('收斂') || tag.includes('放量突破')) return 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30 font-semibold';
-      if (tag.includes('超賣吸籌')) return 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30 font-semibold';
-      if (tag === '順勢多頭') return 'bg-teal-500/10 text-teal-400 border-teal-500/25';
-      if (tag === '強勢延伸' || tag === '待確認') return 'bg-orange-500/10 text-orange-400 border-orange-500/25';
-      if (tag === '均線反彈' || tag === '均線整固') return 'bg-slate-800/80 text-slate-300 border-slate-700/60';
-      return 'bg-slate-800/50 text-slate-500 border-slate-800';
-    }
-
-    function render(data) {
-      document.getElementById('count-display').textContent = data.length;
-      document.getElementById('count-total').textContent = `/ ${rawData.length}`;
-      
-      // 1. 渲染手機原生「卡片流」 (Card View)
-      const cardList = document.getElementById('card-list');
-      if (data.length === 0) {
-        cardList.innerHTML = `<div class="glass-card rounded-2xl p-8 text-center text-slate-400 font-sans">沒有符合篩選條件的股票。</div>`;
-      } else {
-        cardList.innerHTML = data.map(d => {
-          const isWatched = watchlist.includes(d.ticker);
-          const accColor = d.acc_dist === 'A' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' :
-                           d.acc_dist === 'B' ? 'bg-teal-500/20 text-teal-400 border border-teal-500/30' :
-                           d.acc_dist === 'E' ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30' :
-                           d.acc_dist === 'D' ? 'bg-orange-500/20 text-orange-400 border border-orange-500/30' :
-                           'text-slate-400 bg-slate-800/80 border border-slate-700/50';
-
-          const changeVal = Number(d.daily_change);
-          const changePill = changeVal > 0 
-            ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[11px] font-bold font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">▲ +${changeVal.toFixed(2)}%</span>`
-            : (changeVal < 0 
-                ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[11px] font-bold font-mono bg-rose-500/10 text-rose-400 border border-rose-500/20">▼ ${changeVal.toFixed(2)}%</span>`
-                : `<span class="text-slate-400 font-mono text-[11px]">0.00%</span>`);
-
-          let setupBadge = '';
-          if (d.watch_rank !== null) {
-            setupBadge = `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold font-mono bg-amber-500/15 text-amber-400 border border-amber-500/30">#${d.watch_rank} 推薦</span>`;
-          }
-          if (d.setup_tag && d.setup_tag !== '僅過閘') {
-            const colorClass = getSetupBadgeClass(d.setup_tag);
-            setupBadge += ` <span class="px-2 py-0.5 rounded-md text-[10px] font-medium border whitespace-nowrap ${colorClass}">${d.setup_tag}</span>`;
-          }
-
-          return `
-          <div class="glass-card card-tap-feedback rounded-2xl p-3 sm:p-3.5 shadow-md border border-slate-200/80 dark:border-slate-800/80 hover:border-emerald-500/40 transition-all cursor-pointer space-y-2.5" onclick="openChart('${d.ticker}')">
-            <!-- 卡片頂部：名次 + 代號 + 現價 + 升跌 -->
-            <div class="flex items-center justify-between">
-              <div class="flex items-center gap-2">
-                <span class="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800/90 text-center leading-6 font-extrabold font-mono text-[11px] ${d.rank <= 10 ? 'text-emerald-400 ring-1 ring-emerald-500/30' : 'text-slate-400'}">
-                  ${d.rank}
-                </span>
-                <span class="font-black text-slate-900 dark:text-white font-mono text-base tracking-wide">
-                  ${d.ticker}
-                </span>
-                <button class="text-base select-none pl-0.5" onclick="toggleWatchlist('${d.ticker}', event)">
-                  ${isWatched ? '⭐' : '<span class="text-slate-400 dark:text-slate-600 hover:text-amber-400">☆</span>'}
-                </button>
-              </div>
-              <div class="flex items-center gap-2">
-                <span class="font-bold text-slate-900 dark:text-slate-100 font-mono text-sm">$${d.price}</span>
-                ${changePill}
-              </div>
-            </div>
-
-            <!-- 卡片第二行：標籤膠囊列 -->
-            <div class="flex items-center gap-1.5 flex-wrap text-[10px]">
-              <span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700/60 font-sans">
-                ${d.sector}
-              </span>
-              <span class="px-2 py-0.5 rounded-md font-mono font-bold ${accColor}">
-                籌碼 ${d.acc_dist}
-              </span>
-              <span class="px-2 py-0.5 rounded-md font-medium border ${
-                d.position === '過熱' ? 'bg-orange-500/10 text-orange-400 border-orange-500/30' :
-                d.position === '偏強' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' :
-                d.position === '超賣' ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30' :
-                'text-slate-400 border-slate-200 dark:border-slate-800'
-              }">${d.position}</span>
-              ${setupBadge}
-              ${getEventBadgeHtml(d)}
-            </div>
-
-            <!-- 卡片第三行：關鍵量化指標微網格 -->
-            <div class="grid grid-cols-4 gap-1.5 py-1.5 px-2 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-800/60 text-[10px] font-mono text-center">
-              <div>
-                <span class="text-slate-400 block text-[9px] font-sans">D20</span>
-                <b class="${d.d20 >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${d.d20 > 0 ? '+' : ''}${d.d20}%</b>
-              </div>
-              <div>
-                <span class="text-slate-400 block text-[9px] font-sans">D50</span>
-                <b class="${d.d50 >= 0 ? 'text-teal-400' : 'text-rose-400'}">${d.d50 > 0 ? '+' : ''}${d.d50}%</b>
-              </div>
-              <div>
-                <span class="text-slate-400 block text-[9px] font-sans">D200</span>
-                <b class="${d.d200 >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${d.d200 > 0 ? '+' : ''}${d.d200}%</b>
-              </div>
-              <div>
-                <span class="text-slate-400 block text-[9px] font-sans">綜合分</span>
-                <b class="text-emerald-400 font-bold">${d.score.toFixed(1)}</b>
-              </div>
-            </div>
-
-            <!-- 卡片第四行：點位提示 -->
-            <div class="flex items-center justify-between text-[10px] font-mono text-slate-500 dark:text-slate-400 pt-0.5">
-              <span>支撐 <b class="text-emerald-400 font-bold">$${d.support}</b> · 止蝕 <b class="text-rose-400 font-bold">$${d.stop_loss}</b></span>
-              <span>R:R <b class="text-amber-400 font-bold">${d.rr_ratio}:1</b> ↗</span>
-            </div>
-          </div>
-        `}).join('');
-      }
-
-      // 2. 渲染完整寬表格 (Table View)
-      const tbody = document.getElementById('table-body');
-      tbody.innerHTML = data.map(d => {
-        const isWatched = watchlist.includes(d.ticker);
-        const accColor = d.acc_dist === 'A' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' :
-                         d.acc_dist === 'B' ? 'bg-teal-500/20 text-teal-400 border border-teal-500/30' :
-                         d.acc_dist === 'E' ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30' :
-                         d.acc_dist === 'D' ? 'bg-orange-500/20 text-orange-400 border border-orange-500/30' :
-                         'text-slate-400 bg-slate-800/80 border border-slate-700/50';
-
-        const changeVal = Number(d.daily_change);
-        const changePill = changeVal > 0 
-          ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[11px] font-bold font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">▲ +${changeVal.toFixed(2)}%</span>`
-          : (changeVal < 0 
-              ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[11px] font-bold font-mono bg-rose-500/10 text-rose-400 border border-rose-500/20">▼ ${changeVal.toFixed(2)}%</span>`
-              : `<span class="text-slate-400 font-mono text-[11px]">0.00%</span>`);
-
-        let tagHtml = '—';
-        if (d.setup_tag && d.setup_tag !== '僅過閘') {
-          const colorClass = getSetupBadgeClass(d.setup_tag);
-          const recPrefix = d.watch_rank !== null ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30 mr-1 whitespace-nowrap">#${d.watch_rank}</span>` : '';
-          tagHtml = `<div class="inline-flex items-center justify-center whitespace-nowrap">${recPrefix}<span class="inline-block px-2 py-0.5 rounded-md text-[10px] font-medium border whitespace-nowrap ${colorClass}">${d.setup_tag}</span></div>`;
-        }
-
-        return `
-        <tr class="hover:bg-slate-800/40 transition-colors border-b border-slate-100 dark:border-slate-800/60 cursor-pointer group" onclick="openChart('${d.ticker}')">
-          <td class="py-3 px-3 text-center cursor-pointer select-none text-base" onclick="toggleWatchlist('${d.ticker}', event)">
-            ${isWatched ? '⭐' : '<span class="text-slate-300 dark:text-slate-600 hover:text-amber-400 transition">☆</span>'}
-          </td>
-          <td class="py-3 px-3 text-center font-extrabold font-mono text-xs ${d.rank <= 10 ? 'text-emerald-400' : 'text-slate-400'}">${d.rank}</td>
-          <td class="py-3 px-3.5 sticky-col bg-white dark:bg-[#080C14] border-r border-slate-100 dark:border-slate-800/40">
-            <div class="flex items-center gap-1 whitespace-nowrap">
-              <span class="font-black text-slate-900 dark:text-slate-100 group-hover:text-emerald-400 transition-colors font-mono tracking-wide text-xs">
-                ${d.ticker}
-              </span>
-              ${portfolio.some(p => p.ticker === d.ticker) ? '<span class="text-[10px]" title="已持有此股">💼</span>' : ''}
-              ${getEventBadgeHtml(d, true)}
-            </div>
-          </td>
-          <td class="py-3 px-3 text-center font-sans">
-            ${tagHtml}
-          </td>
-          <td class="py-3 px-3 text-right font-bold text-slate-800 dark:text-slate-200 font-mono text-xs">$${d.price}</td>
-          <td class="py-3 px-3 text-right font-mono">${changePill}</td>
-          <td class="py-3 px-3 text-center">
-            <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-medium border ${
-              d.position === '過熱' ? 'bg-orange-500/10 text-orange-400 border-orange-500/30' :
-              d.position === '偏強' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' :
-              d.position === '超賣' ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30' :
-              'text-slate-400 border-slate-200 dark:border-slate-800'
-            }">${d.position}</span>
-          </td>
-          <td class="py-3 px-3 text-center">
-            <span class="px-2 py-0.5 rounded-md text-[10px] font-black font-mono ${accColor}">${d.acc_dist}</span>
-          </td>
-          <td class="py-3 px-3 text-right font-mono font-medium ${d.d20 >= 0 ? 'text-emerald-400' : 'text-rose-400'}">
-            ${d.d20 > 0 ? '+' : ''}${d.d20}%
-          </td>
-          <td class="py-3 px-3 text-right font-mono font-medium ${d.d50 >= 0 ? 'text-teal-400' : 'text-rose-400'}">
-            ${d.d50 > 0 ? '+' : ''}${d.d50}%
-          </td>
-          <td class="py-3 px-3 text-right font-mono font-bold ${d.d200 >= 0 ? 'text-emerald-400' : 'text-rose-400'}">
-            ${d.d200 > 0 ? '+' : ''}${d.d200}%
-          </td>
-          <td class="py-3 px-3 text-center">
-            <span class="inline-block px-2.5 py-0.5 rounded-md text-[10px] font-sans whitespace-nowrap bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700/60">
-              ${d.sector}
-            </span>
-          </td>
-          <td class="py-3 px-3 text-right font-mono font-bold text-xs ${d.rr_ratio >= 2.0 ? 'text-emerald-400' : (d.rr_ratio >= 1.8 ? 'text-amber-400' : 'text-slate-500')}">
-            ${Number(d.rr_ratio).toFixed(1)}:1
-          </td>
-          <td class="py-3 px-3 text-right font-mono font-bold text-xs ${d.score >= 15 ? 'text-emerald-400' : (d.score >= 5 ? 'text-teal-400' : (d.score < 0 ? 'text-rose-400' : 'text-slate-300'))}">
-            ${d.score != null ? d.score.toFixed(2) : '0.00'}
-          </td>
-          <td class="py-3 px-3 text-center">
-            <button class="px-2.5 py-1 bg-slate-100 dark:bg-slate-800/90 hover:bg-emerald-500 hover:text-white rounded-lg text-[11px] text-slate-400 transition shadow-sm" title="開啟 TradingView 圖表">📊</button>
-          </td>
-        </tr>
-      `}).join('');
-    }
-  </script>
+  <!-- 懸浮 Tooltip 與 Toast -->
+  <div id="viz-tooltip" class="viz-tooltip hidden" role="tooltip"></div>
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
 </body>
 </html>

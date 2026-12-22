@@ -1,11 +1,11 @@
 {
-  "name": "美股期權量化選股終端",
-  "short_name": "QuantScreener",
-  "description": "美股標普500期權量化選股與即時圖表終端",
+  "name": "AlphaPulse · 美股量化終端",
+  "short_name": "AlphaPulse",
+  "description": "標普 500 量化動能篩選、板塊輪動與倉位風險試算終端",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#0B0F19",
-  "theme_color": "#0B0F19",
+  "background_color": "#0B0E14",
+  "theme_color": "#0B0E14",
   "icons": [
     {
       "src": "https://cdn-icons-png.flaticon.com/512/2422/2422796.png",
