@@ -2,14 +2,16 @@ name: Daily Stock Screener Update
 
 on:
   schedule:
-    # 全年兼容美股夏令 (EDT, 05:15 HKT) 與冬令 (EST, 06:15 HKT) 及備用時段 (07:15 HKT)
-    # 配合 screener.py 內建美股交易日防呆，同一交易日不會重複提交
-    - cron: '15 21 * * 1-5'
-    - cron: '15 22 * * 1-5'
-    - cron: '15 23 * * 1-5'
+    # 避開全球 :00 / :15 / :30 整點排程塞車，改用冷門分鐘觸發
+    # 全年兼容美股夏令 (EDT, 05:37 HKT)、冬令 (EST, 06:43 HKT) 及備用時段 (07:47 / 08:37 HKT)
+    # 配合 screener.py 內建交易日單調遞增防呆，同一交易日不會重複提交，亦絕不會被舊日期倒退覆寫
+    - cron: '37 21 * * 1-5'
+    - cron: '43 22 * * 1-5'
+    - cron: '47 23 * * 1-5'
+    - cron: '37 00 * * 2-6'
   workflow_dispatch: # 支援在 GitHub 網頁隨時點擊「Run workflow」手動一鍵立即更新
 
-# 關鍵權限：允許 Actions 寫入並推送代碼回倉庫 (解決 403 報錯)
+# 關鍵權限：允許 Actions 寫入並推送更新數據回倉庫
 permissions:
   contents: write
 
@@ -32,16 +34,29 @@ jobs:
           python -m pip install --upgrade pip
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
 
-      - name: 執行量化篩選腳本
+      - name: 執行量化篩選與驗證腳本
         run: |
           python screener.py
+
+      - name: 檢驗輸出 JSON 語法
+        run: |
+          python -c "
+          import json, pathlib
+          for f in ['screener_data.json', 'status.json', 'history_picks.json', 'futu_signals.json']:
+              p = pathlib.Path(f)
+              if p.exists():
+                  json.loads(p.read_text(encoding='utf-8'))
+                  print('OK:', f)
+          "
 
       - name: 提交並推送更新數據至 GitHub
         run: |
           git config --global user.name 'github-actions[bot]'
           git config --global user.email 'github-actions[bot]@users.noreply.github.com'
-          git add screener_data.json history_picks.json futu_signals.json
-          
+          git add screener_data.json status.json history_picks.json futu_signals.json
+          if [ -d data/history ]; then git add data/history; fi
+          if [ -d data/ohlc ]; then git add data/ohlc; fi
+
           # 檢查是否有數據變動，有的話才提交 (不加 [skip ci] 確保自動觸發 GitHub Pages 部署)
           if git diff --staged --quiet; then
             echo "沒有數據變動，無需提交。"
