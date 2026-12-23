@@ -4,13 +4,13 @@
   "is_fallback": true,
   "market_date": "2026-12-22",
   "last_success_at": "2026-12-22 23:15 HKT",
-  "checked_at": "2026-12-23 09:38 HKT",
+  "checked_at": "2026-12-23 10:55 HKT",
   "stock_count": 503,
   "prev_stock_count": 504,
   "market_close": {
     "status": "closed",
     "label": "美東已收市",
-    "et_time": "2026-12-22 20:38 EST",
+    "et_time": "2026-12-22 21:55 EST",
     "tz": "EST"
   },
   "errors": [
