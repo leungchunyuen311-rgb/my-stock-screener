@@ -9,7 +9,7 @@ Repo: leungchunyuen311-rgb/my-stock-screener
 """
 
 import datetime
-from collections import defaultdict
+from collections import Counter, defaultdict
 import json
 import os
 import sys
@@ -20,13 +20,16 @@ from screener_io import (
     build_status_payload,
     compute_us_market_close_status,
     count_weekdays_between,
+    expected_last_closed_trading_day,
     is_date_regression,
     load_json_safe,
     parse_iso_date,
     save_daily_snapshot,
     save_ohlc_shards,
+    should_skip_schedule_run,
     validate_payload,
 )
+from alpaca_fetcher import fetch_alpaca_daily_dfs, has_alpaca_credentials
 
 try:
     import pandas as pd
@@ -1026,7 +1029,107 @@ def build_futu_signals(
     return payload
 
 
-def fetch_spy_market() -> tuple[dict, str, pd.DataFrame | None]:
+def normalize_ohlc_index(df: pd.DataFrame | None) -> pd.DataFrame | None:
+    """將 DatetimeIndex 正規化為無時區午夜日期，保留最新有效 Close 列並排序。"""
+    if df is None or df.empty or 'Close' not in df.columns:
+        return None
+    out = df.copy()
+    try:
+        idx = pd.to_datetime(out.index)
+        if getattr(idx, 'tz', None) is not None:
+            idx = idx.tz_localize(None)
+        out.index = idx.normalize()
+    except Exception:
+        return None
+    out = out[pd.to_numeric(out['Close'], errors='coerce').notna()]
+    out = out[out['Close'].astype(float) > 0]
+    if out.empty:
+        return None
+    out = out[~out.index.duplicated(keep='last')].sort_index()
+    return out
+
+
+def df_last_date_str(df: pd.DataFrame | None) -> str:
+    if df is None or df.empty:
+        return ''
+    last_idx = df.index[-1]
+    return last_idx.strftime('%Y-%m-%d') if hasattr(last_idx, 'strftime') else str(last_idx)[:10]
+
+
+def merge_latest_bar(base_df: pd.DataFrame | None, patch_df: pd.DataFrame | None) -> pd.DataFrame | None:
+    """將 period='1d' 補抓到的有效最新 K 線合併入歷史 DataFrame。"""
+    base_n = normalize_ohlc_index(base_df)
+    patch_n = normalize_ohlc_index(patch_df)
+    if base_n is None:
+        return patch_n
+    if patch_n is None:
+        return base_n
+    base_last = base_n.index[-1]
+    newer = patch_n[patch_n.index >= base_last]
+    if newer.empty:
+        return base_n
+    # 只保留共同欄位避免 dtype/欄位錯位
+    cols = [c for c in base_n.columns if c in newer.columns]
+    if 'Close' not in cols:
+        return base_n
+    merged = pd.concat([base_n[cols], newer[cols]], axis=0)
+    merged = merged[~merged.index.duplicated(keep='last')].sort_index()
+    return merged
+
+
+def patch_stale_tickers_with_1d(
+    all_raw_dfs: dict[str, pd.DataFrame],
+    expected_date: str,
+    auto_adjust: bool = True,
+    chunk_size: int = 100,
+) -> int:
+    """
+    修復 yfinance 近期重大 Bug (ranaroussi/yfinance#2925 / 2026-12):
+    當 period='1y' 把最新已收市交易日之 OHLC 回傳為 NaN（只剩 Volume）並被 dropna 剔除時，
+    獨立用 period='1d' 補抓即可取回完整有效 OHLC。
+    """
+    if yf is None or not expected_date:
+        return 0
+    stale_tickers = [
+        t for t, df in all_raw_dfs.items()
+        if df_last_date_str(df) < expected_date
+    ]
+    if not stale_tickers:
+        return 0
+
+    print(
+        f'偵測到 {len(stale_tickers)} 隻標的最新日期早於預期交易日 {expected_date}，'
+        f'啟動 period="1d" 補抓機制...'
+    )
+    patched = 0
+    for i in range(0, len(stale_tickers), chunk_size):
+        chunk = stale_tickers[i : i + chunk_size]
+        try:
+            patch_data = yf.download(
+                tickers=chunk,
+                period='1d',
+                interval='1d',
+                threads=True,
+                auto_adjust=auto_adjust,
+                progress=False,
+            )
+            for t in chunk:
+                patch_df = extract_ticker_df(patch_data, t, len(chunk))
+                if patch_df is None or patch_df.empty:
+                    continue
+                old_last = df_last_date_str(all_raw_dfs.get(t))
+                merged = merge_latest_bar(all_raw_dfs.get(t), patch_df)
+                new_last = df_last_date_str(merged)
+                if merged is not None and new_last > old_last:
+                    all_raw_dfs[t] = merged
+                    patched += 1
+        except Exception as e:
+            print(f'  period="1d" 補抓批次異常: {e}')
+    print(f'period="1d" 補抓完成：成功更新 {patched} / {len(stale_tickers)} 隻標的！')
+    return patched
+
+
+def fetch_spy_market(expected_date: str = '') -> tuple[dict, str, pd.DataFrame | None]:
     print('正在下載 SPY 大市閘數據...')
     if yf is None:
         raise RuntimeError('yfinance not installed')
@@ -1038,7 +1141,20 @@ def fetch_spy_market() -> tuple[dict, str, pd.DataFrame | None]:
         auto_adjust=True,
         progress=False,
     )
-    spy_df = extract_ticker_df(spy_data, 'SPY', 1)
+    spy_df = normalize_ohlc_index(extract_ticker_df(spy_data, 'SPY', 1))
+    if expected_date and df_last_date_str(spy_df) < expected_date:
+        try:
+            spy_1d = yf.download(
+                tickers='SPY',
+                period='1d',
+                interval='1d',
+                threads=False,
+                auto_adjust=True,
+                progress=False,
+            )
+            spy_df = merge_latest_bar(spy_df, extract_ticker_df(spy_1d, 'SPY', 1))
+        except Exception as e:
+            print(f'警告: SPY period="1d" 補抓失敗: {e}')
     if spy_df is None or len(spy_df) < 25:
         raise RuntimeError('SPY data too short for SMA200/D20')
     close_s = spy_df['Close'].dropna()
@@ -1046,8 +1162,8 @@ def fetch_spy_market() -> tuple[dict, str, pd.DataFrame | None]:
     return compute_spy_regime(close_s), mdate, spy_df
 
 
-def fetch_index_snapshot(symbol: str, label: str) -> dict | None:
-    """下載市場指數（如 Nasdaq ^IXIC、VIX ^VIX）最新點位與單日漲跌幅。"""
+def fetch_index_snapshot(symbol: str, label: str, expected_date: str = '') -> dict | None:
+    """下載市場指數（如 Nasdaq ^IXIC、VIX ^VIX）最新點位與單日漲跌幅，並兼容 period='1d' 補抓。"""
     if yf is None:
         return None
     try:
@@ -1059,7 +1175,20 @@ def fetch_index_snapshot(symbol: str, label: str) -> dict | None:
             auto_adjust=False,
             progress=False,
         )
-        df = extract_ticker_df(data, symbol, 1)
+        df = normalize_ohlc_index(extract_ticker_df(data, symbol, 1))
+        if expected_date and df_last_date_str(df) < expected_date:
+            try:
+                patch_data = yf.download(
+                    tickers=symbol,
+                    period='1d',
+                    interval='1d',
+                    threads=False,
+                    auto_adjust=False,
+                    progress=False,
+                )
+                df = merge_latest_bar(df, extract_ticker_df(patch_data, symbol, 1))
+            except Exception:
+                pass
         if df is None or len(df) < 1:
             return None
         closes = df['Close'].dropna()
@@ -1140,8 +1269,8 @@ def _write_fallback_status(
 
 
 def main():
-    if yf is None or pd is None:
-        print("未安裝 yfinance / pandas，請在具備網路與套件之環境執行。")
+    if pd is None or (yf is None and not has_alpaca_credentials()):
+        print("未安裝 pandas / yfinance，亦未設定 Alpaca 金鑰，請在具備網路與套件之環境執行。")
         return
 
     hk_tz = datetime.timezone(datetime.timedelta(hours=8))
@@ -1150,50 +1279,103 @@ def main():
     today_date_str = now_hk.strftime('%Y-%m-%d')
     updated_at_iso = now_hk.strftime('%Y-%m-%d %H:%M HKT')
     market_close = compute_us_market_close_status(now_utc)
+    expected_closed_date = expected_last_closed_trading_day(now_utc)
     prev_payload = load_json_safe('screener_data.json')
+
+    print(
+        f'開始更新 | 香港時間={updated_at_iso} | 美東狀態={market_close.get("label")} '
+        f'({market_close.get("et_time")}) | 預期已收市交易日={expected_closed_date}'
+    )
 
     tickers = get_sp500_tickers()
     if 'SPY' not in tickers:
         tickers = ['SPY'] + tickers
-    print(f'正在分批下載 {len(tickers)} 隻股票數據 (含 SPY 大市指標，每批 100 隻)...')
 
-    chunk_size = 100
     all_raw_dfs: dict[str, pd.DataFrame] = {}
+    data_provider = 'yfinance'
+    provider_warnings: list[str] = []
 
-    for i in range(0, len(tickers), chunk_size):
-        chunk = tickers[i : i + chunk_size]
-        print(f'  正在下載批次 {i // chunk_size + 1}/{(len(tickers) - 1) // chunk_size + 1} ({len(chunk)} 隻)...')
-        try:
-            chunk_data = yf.download(
-                tickers=chunk,
-                period='1y',
-                interval='1d',
-                threads=True,
-                auto_adjust=True,
-                progress=False,
-            )
-            for t in chunk:
-                df_t = extract_ticker_df(chunk_data, t, len(chunk))
-                if df_t is not None and len(df_t) >= 20:
-                    all_raw_dfs[t] = df_t
-        except Exception as e:
-            print(f'  批次異常 ({e})，逐隻嘗試備用下載...')
-            for t in chunk:
-                try:
-                    single_data = yf.download(
-                        tickers=t,
-                        period='1y',
-                        interval='1d',
-                        auto_adjust=True,
-                        progress=False,
-                    )
-                    df_t = extract_ticker_df(single_data, t, 1)
+    # 1. 主數據源：若已設定 Alpaca 金鑰，優先透過官方 SIP 合併行情批次抓取
+    if has_alpaca_credentials():
+        alpaca_dfs, alpaca_stats = fetch_alpaca_daily_dfs(
+            tickers,
+            now_utc=now_utc,
+            lookback_days=385,
+            chunk_size=30,
+            feed='sip',
+        )
+        if alpaca_stats.get('fallback_to_iex'):
+            provider_warnings.append('Alpaca SIP 暫無權限，本次已自動改用 IEX 數據源')
+        if len(alpaca_dfs) >= 300:
+            all_raw_dfs.update(alpaca_dfs)
+            data_provider = f'alpaca_{alpaca_stats.get("feed", "sip")}'
+            if alpaca_stats.get('errors'):
+                provider_warnings.append(f'Alpaca 部分批次異常（共 {len(alpaca_stats["errors"])} 項）')
+        else:
+            err_detail = '; '.join((alpaca_stats.get('errors') or ['回傳筆數不足'])[:3])
+            print(f'⚠️ Alpaca 回傳筆數不足 ({len(alpaca_dfs)})：{err_detail}，自動降級使用 yfinance...')
+            provider_warnings.append(f'Alpaca 抓取不足 ({len(alpaca_dfs)} 隻)，已降級使用 yfinance')
+
+    # 2. 備援／缺口補齊：對未取得之標的（或全量降級時）使用 yfinance + period='1d' 補抓
+    missing_tickers = [t for t in tickers if t not in all_raw_dfs]
+    if missing_tickers and yf is not None:
+        is_gap_fill = len(all_raw_dfs) > 0
+        if is_gap_fill:
+            print(f'正在以 yfinance 補抓 Alpaca 缺少的 {len(missing_tickers)} 隻標的...')
+        else:
+            print(f'正在分批下載 {len(missing_tickers)} 隻股票數據 (含 SPY 大市指標，每批 100 隻)...')
+
+        chunk_size = 100
+        yf_dfs: dict[str, pd.DataFrame] = {}
+        for i in range(0, len(missing_tickers), chunk_size):
+            chunk = missing_tickers[i : i + chunk_size]
+            if not is_gap_fill:
+                print(f'  正在下載批次 {i // chunk_size + 1}/{(len(missing_tickers) - 1) // chunk_size + 1} ({len(chunk)} 隻)...')
+            try:
+                chunk_data = yf.download(
+                    tickers=chunk,
+                    period='1y',
+                    interval='1d',
+                    threads=True,
+                    auto_adjust=True,
+                    progress=False,
+                )
+                for t in chunk:
+                    df_t = normalize_ohlc_index(extract_ticker_df(chunk_data, t, len(chunk)))
                     if df_t is not None and len(df_t) >= 20:
-                        all_raw_dfs[t] = df_t
-                except Exception:
-                    continue
+                        yf_dfs[t] = df_t
+            except Exception as e:
+                print(f'  批次異常 ({e})，逐隻嘗試備用下載...')
+                for t in chunk:
+                    try:
+                        single_data = yf.download(
+                            tickers=t,
+                            period='1y',
+                            interval='1d',
+                            auto_adjust=True,
+                            progress=False,
+                        )
+                        df_t = normalize_ohlc_index(extract_ticker_df(single_data, t, 1))
+                        if df_t is not None and len(df_t) >= 20:
+                            yf_dfs[t] = df_t
+                    except Exception:
+                        continue
 
-    print(f'成功下載並解析 {len(all_raw_dfs)} / {len(tickers)} 隻股票數據！')
+        if yf_dfs:
+            # 兩段式補抓：修復 yfinance period='1y' 把最新交易日 OHLC 回傳為 NaN 的 Bug
+            patch_stale_tickers_with_1d(yf_dfs, expected_closed_date, auto_adjust=True, chunk_size=100)
+            all_raw_dfs.update(yf_dfs)
+            if is_gap_fill:
+                data_provider = f'{data_provider}+yfinance'
+
+    print(f'成功下載並解析 {len(all_raw_dfs)} / {len(tickers)} 隻股票數據！(主數據源={data_provider})')
+
+    # 統計各個股最新交易日分佈，方便診斷是否有個別節點滯後
+    date_counts = Counter(df_last_date_str(df) for df in all_raw_dfs.values() if df_last_date_str(df))
+    majority_date, majority_count = ('', 0)
+    if date_counts:
+        majority_date, majority_count = date_counts.most_common(1)[0]
+    print(f'個股最新交易日分佈 (前 3)：{date_counts.most_common(3)}')
 
     # 解析大市閘與最新美股交易日 (market_date)
     market_date = ''
@@ -1204,15 +1386,14 @@ def main():
             spy_df = all_raw_dfs['SPY']
             spy_close = spy_df['Close'].dropna()
             market = compute_spy_regime(spy_close)
-            if hasattr(spy_close.index[-1], 'strftime'):
-                market_date = spy_close.index[-1].strftime('%Y-%m-%d')
+            market_date = df_last_date_str(spy_df)
             if len(spy_close) >= 21 and float(spy_close.iloc[-21]) > 0:
                 spy_ret_20d = round(
                     ((float(spy_close.iloc[-1]) - float(spy_close.iloc[-21])) / float(spy_close.iloc[-21])) * 100,
                     2,
                 )
         else:
-            market, market_date, spy_df = fetch_spy_market()
+            market, market_date, spy_df = fetch_spy_market(expected_closed_date)
             if spy_df is not None and len(spy_df) >= 21:
                 spy_close = spy_df['Close'].dropna()
                 if float(spy_close.iloc[-21]) > 0:
@@ -1236,29 +1417,46 @@ def main():
             'error': str(e),
         }
 
-    # 補充 Nasdaq 與 VIX 指標
-    market['nasdaq'] = fetch_index_snapshot('^IXIC', 'Nasdaq')
-    market['vix'] = fetch_index_snapshot('^VIX', 'VIX')
+    # 若 SPY 仍落後多數個股，明確紀錄警示
+    if market_date and majority_date and market_date < majority_date and majority_count >= max(50, int(len(all_raw_dfs) * 0.5)):
+        print(f'⚠️ 警告：SPY 日期 ({market_date}) 落後多數個股 ({majority_date}, {majority_count} 隻)')
+
+    # 補充 Nasdaq 與 VIX 指標（同樣支援 period='1d' 補抓）
+    market['nasdaq'] = fetch_index_snapshot('^IXIC', 'Nasdaq', expected_closed_date)
+    market['vix'] = fetch_index_snapshot('^VIX', 'VIX', expected_closed_date)
     market['ret_20d'] = spy_ret_20d
 
     if not market_date:
-        market_date = today_date_str
+        market_date = majority_date or today_date_str
 
     # 單調遞增日期防呆：任何情況下都拒絕舊交易日覆寫較新有效數據
     prev_market_date = prev_payload.get('market_date') if isinstance(prev_payload, dict) else None
     if prev_market_date and is_date_regression(market_date, prev_market_date):
-        err_msg = f'偵測到滯後交易日：抓到 {market_date}，早於既有最新數據 {prev_market_date}，已拒絕覆寫。'
+        err_msg = (
+            f'偵測到滯後交易日：SPY 抓到 {market_date}（多數個股={majority_date or "—"}, '
+            f'預期={expected_closed_date}），早於既有最新數據 {prev_market_date}，已拒絕覆寫。'
+        )
         _write_fallback_status(prev_payload, updated_at_iso, market_close, [err_msg], [], len(all_raw_dfs))
         return
 
-    # 排程防呆：同一交易日且版本相同時跳過重複寫入
-    if os.environ.get('GITHUB_EVENT_NAME') == 'schedule' and isinstance(prev_payload, dict):
-        if (
-            prev_payload.get('market_date') == market_date
-            and prev_payload.get('schema_version') == SCHEMA_VERSION
+    # 排程防呆：若已有同一交易日的「正式收市後」快照才跳過；若舊檔為盤中半日快照，則允許升級覆寫為正式收市價
+    if os.environ.get('GITHUB_EVENT_NAME') == 'schedule':
+        if should_skip_schedule_run(
+            prev_payload,
+            market_date,
+            market_close.get('status', ''),
+            SCHEMA_VERSION,
         ):
-            print(f'美股最新交易日 ({market_date}) 已是最新數據 (v{SCHEMA_VERSION})，排程跳過重複寫入。')
+            print(
+                f'美股最新交易日 ({market_date}) 已是正式收市數據 (v{SCHEMA_VERSION})，排程跳過重複寫入。'
+            )
             return
+        if isinstance(prev_payload, dict) and prev_payload.get('market_date') == market_date:
+            prev_mc_status = (prev_payload.get('market_close') or {}).get('status')
+            print(
+                f'偵測到舊檔 {market_date} 為盤中/盤前快照 ({prev_mc_status})，'
+                f'目前狀態為 {market_close.get("status")}，繼續更新為正式收市價！'
+            )
 
     raw_list: list[dict] = []
     ohlc_map: dict[str, list[list[Any]]] = {}
@@ -1547,6 +1745,7 @@ def main():
 
     payload = {
         'schema_version': SCHEMA_VERSION,
+        'data_provider': data_provider,
         'updated_at': today_date_str,
         'updated_at_iso': updated_at_iso,
         'market_date': market_date,
@@ -1563,6 +1762,8 @@ def main():
 
     # 第五輪：寫入前執行嚴格 Schema 驗證
     is_valid, val_errors, val_warnings = validate_payload(payload, prev_payload)
+    if provider_warnings:
+        val_warnings = provider_warnings + val_warnings
     if parse_failures:
         val_warnings.append(f'有 {len(parse_failures)} 隻個股解析失敗已略過')
 
@@ -1595,6 +1796,7 @@ def main():
         warnings=val_warnings,
         market_close=market_close,
         schema_version=SCHEMA_VERSION,
+        data_provider=data_provider,
     )
     atomic_write_json('status.json', status_payload, indent=2)
     update_history_picks(raw_list, market_date, market.get('regime', 'half'))
@@ -1605,7 +1807,7 @@ def main():
     n_elig = sum(1 for x in raw_list if x.get('eligible'))
     n_watch = sum(1 for x in raw_list if x.get('watch_rank'))
     print(
-        f'\n[完成] 交易日={market_date} | 狀態={data_status} | 大市閘={market.get("regime_label")}'
+        f'\n[完成] 數據源={data_provider} | 交易日={market_date} | 狀態={data_status} | 大市閘={market.get("regime_label")}'
         f'{"+半倉試注" if market.get("probe_active") else ""} | '
         f'20MA廣度={breadth.get("above_20ma_pct")}% | '
         f'股票={len(raw_list)} 隻 | eligible={n_elig} | TOP5={n_watch} | '
