@@ -1,0 +1,896 @@
+{
+  "schema_version": "2.1",
+  "market_date": "2026-12-23",
+  "updated_at": "2026-12-24",
+  "updated_at_iso": "2026-12-24 10:55 HKT",
+  "market": {
+    "ticker": "SPY",
+    "price": 734.44,
+    "sma50": 736.98,
+    "sma200": 732.49,
+    "d20": 2.1,
+    "d50": -0.3,
+    "d200": 0.3,
+    "daily_change_pct": 0.79,
+    "above_sma50": false,
+    "above_sma200": true,
+    "regime": "open",
+    "regime_label": "開",
+    "probe_active": false,
+    "probe_label": null,
+    "probe_signals": {
+      "spy_above_sma50": false,
+      "breadth_strong": true,
+      "spy_big_up_day": false
+    },
+    "probe_signal_count": 1,
+    "probe_candidate": null,
+    "probe_guidance": null,
+    "nasdaq": {
+      "ticker": "^IXIC",
+      "label": "Nasdaq",
+      "price": 25028.96,
+      "change": 282.98,
+      "daily_change_pct": 1.14,
+      "date": "2026-12-23"
+    },
+    "vix": {
+      "ticker": "^VIX",
+      "label": "VIX",
+      "price": 15.68,
+      "change": -1.67,
+      "daily_change_pct": -9.63,
+      "date": "2026-12-23"
+    },
+    "ret_20d": 2.51
+  },
+  "breadth": {
+    "total": 503,
+    "above_20ma_pct": 52.5,
+    "above_50ma_pct": 47.3,
+    "above_200ma_pct": 57.7,
+    "up_count": 409,
+    "down_count": 94,
+    "acc_ab_count": 155
+  },
+  "sector_rotation": [
+    {
+      "sector": "AI & 半導體",
+      "count": 15,
+      "avg_change": 1.67,
+      "ab_pct": 66.7,
+      "above_20ma_pct": 80.0,
+      "above_50ma_pct": 40.0,
+      "above_200ma_pct": 26.7,
+      "momentum_5d": 5.38,
+      "avg_ret_20d": 11.28,
+      "rs_vs_spy_20d": 8.77,
+      "top_tickers": [
+        "AMD",
+        "AVGO",
+        "MRVL"
+      ]
+    },
+    {
+      "sector": "網絡安全",
+      "count": 4,
+      "avg_change": 1.45,
+      "ab_pct": 100.0,
+      "above_20ma_pct": 100.0,
+      "above_50ma_pct": 100.0,
+      "above_200ma_pct": 100.0,
+      "momentum_5d": 10.8,
+      "avg_ret_20d": 32.43,
+      "rs_vs_spy_20d": 29.92,
+      "top_tickers": [
+        "OKTA",
+        "CRWD",
+        "PANW"
+      ]
+    },
+    {
+      "sector": "工業製造",
+      "count": 78,
+      "avg_change": 1.08,
+      "ab_pct": 41.0,
+      "above_20ma_pct": 60.3,
+      "above_50ma_pct": 65.4,
+      "above_200ma_pct": 61.5,
+      "momentum_5d": 4.53,
+      "avg_ret_20d": 3.29,
+      "rs_vs_spy_20d": 0.78,
+      "top_tickers": [
+        "HWM",
+        "TDG",
+        "URI"
+      ]
+    },
+    {
+      "sector": "金融與周期",
+      "count": 14,
+      "avg_change": 0.92,
+      "ab_pct": 28.6,
+      "above_20ma_pct": 64.3,
+      "above_50ma_pct": 21.4,
+      "above_200ma_pct": 35.7,
+      "momentum_5d": 6.61,
+      "avg_ret_20d": 2.82,
+      "rs_vs_spy_20d": 0.31,
+      "top_tickers": [
+        "GE",
+        "HOOD",
+        "UNP"
+      ]
+    },
+    {
+      "sector": "基礎原材料",
+      "count": 23,
+      "avg_change": 0.78,
+      "ab_pct": 13.0,
+      "above_20ma_pct": 26.1,
+      "above_50ma_pct": 17.4,
+      "above_200ma_pct": 39.1,
+      "momentum_5d": 3.59,
+      "avg_ret_20d": -2.03,
+      "rs_vs_spy_20d": -4.54,
+      "top_tickers": [
+        "NUE",
+        "MLM",
+        "STLD"
+      ]
+    },
+    {
+      "sector": "房地產",
+      "count": 29,
+      "avg_change": 0.77,
+      "ab_pct": 27.6,
+      "above_20ma_pct": 69.0,
+      "above_50ma_pct": 79.3,
+      "above_200ma_pct": 65.5,
+      "momentum_5d": 2.8,
+      "avg_ret_20d": 2.57,
+      "rs_vs_spy_20d": 0.06,
+      "top_tickers": [
+        "IRM",
+        "AMT",
+        "WELL"
+      ]
+    },
+    {
+      "sector": "生物醫藥",
+      "count": 14,
+      "avg_change": 0.67,
+      "ab_pct": 21.4,
+      "above_20ma_pct": 42.9,
+      "above_50ma_pct": 42.9,
+      "above_200ma_pct": 78.6,
+      "momentum_5d": 3.22,
+      "avg_ret_20d": -2.11,
+      "rs_vs_spy_20d": -4.62,
+      "top_tickers": [
+        "AMGN",
+        "TMO",
+        "DHR"
+      ]
+    },
+    {
+      "sector": "醫療保健",
+      "count": 46,
+      "avg_change": 0.66,
+      "ab_pct": 34.8,
+      "above_20ma_pct": 69.6,
+      "above_50ma_pct": 67.4,
+      "above_200ma_pct": 80.4,
+      "momentum_5d": 2.64,
+      "avg_ret_20d": 0.42,
+      "rs_vs_spy_20d": -2.09,
+      "top_tickers": [
+        "HUM",
+        "UHS",
+        "BIIB"
+      ]
+    },
+    {
+      "sector": "民生消費",
+      "count": 33,
+      "avg_change": 0.66,
+      "ab_pct": 6.1,
+      "above_20ma_pct": 30.3,
+      "above_50ma_pct": 33.3,
+      "above_200ma_pct": 72.7,
+      "momentum_5d": 1.25,
+      "avg_ret_20d": -2.96,
+      "rs_vs_spy_20d": -5.47,
+      "top_tickers": [
+        "CASY",
+        "DLTR",
+        "PG"
+      ]
+    },
+    {
+      "sector": "科技資訊",
+      "count": 48,
+      "avg_change": 0.65,
+      "ab_pct": 54.2,
+      "above_20ma_pct": 70.8,
+      "above_50ma_pct": 54.2,
+      "above_200ma_pct": 54.2,
+      "momentum_5d": 3.74,
+      "avg_ret_20d": 12.39,
+      "rs_vs_spy_20d": 9.88,
+      "top_tickers": [
+        "HPE",
+        "CDW",
+        "DELL"
+      ]
+    },
+    {
+      "sector": "通訊媒體",
+      "count": 20,
+      "avg_change": 0.59,
+      "ab_pct": 55.0,
+      "above_20ma_pct": 90.0,
+      "above_50ma_pct": 80.0,
+      "above_200ma_pct": 55.0,
+      "momentum_5d": 6.98,
+      "avg_ret_20d": 12.0,
+      "rs_vs_spy_20d": 9.49,
+      "top_tickers": [
+        "DIS",
+        "ECHO",
+        "CHTR"
+      ]
+    },
+    {
+      "sector": "可選消費",
+      "count": 46,
+      "avg_change": 0.53,
+      "ab_pct": 21.7,
+      "above_20ma_pct": 30.4,
+      "above_50ma_pct": 30.4,
+      "above_200ma_pct": 52.2,
+      "momentum_5d": 1.62,
+      "avg_ret_20d": -3.4,
+      "rs_vs_spy_20d": -5.91,
+      "top_tickers": [
+        "GM",
+        "CVNA",
+        "SN"
+      ]
+    },
+    {
+      "sector": "金融銀行",
+      "count": 67,
+      "avg_change": 0.5,
+      "ab_pct": 11.9,
+      "above_20ma_pct": 23.9,
+      "above_50ma_pct": 25.4,
+      "above_200ma_pct": 50.7,
+      "momentum_5d": 4.19,
+      "avg_ret_20d": -3.9,
+      "rs_vs_spy_20d": -6.41,
+      "top_tickers": [
+        "NDAQ",
+        "CME",
+        "CBOE"
+      ]
+    },
+    {
+      "sector": "公用事業",
+      "count": 30,
+      "avg_change": 0.49,
+      "ab_pct": 20.0,
+      "above_20ma_pct": 36.7,
+      "above_50ma_pct": 53.3,
+      "above_200ma_pct": 43.3,
+      "momentum_5d": 3.67,
+      "avg_ret_20d": 0.57,
+      "rs_vs_spy_20d": -1.94,
+      "top_tickers": [
+        "PEG",
+        "NRG",
+        "CEG"
+      ]
+    },
+    {
+      "sector": "巨型權重",
+      "count": 5,
+      "avg_change": 0.17,
+      "ab_pct": 80.0,
+      "above_20ma_pct": 80.0,
+      "above_50ma_pct": 80.0,
+      "above_200ma_pct": 100.0,
+      "momentum_5d": 7.0,
+      "avg_ret_20d": 6.55,
+      "rs_vs_spy_20d": 4.04,
+      "top_tickers": [
+        "META",
+        "AMZN",
+        "TSLA"
+      ]
+    },
+    {
+      "sector": "能源石油",
+      "count": 22,
+      "avg_change": 0.08,
+      "ab_pct": 31.8,
+      "above_20ma_pct": 72.7,
+      "above_50ma_pct": 22.7,
+      "above_200ma_pct": 59.1,
+      "momentum_5d": 7.89,
+      "avg_ret_20d": 3.45,
+      "rs_vs_spy_20d": 0.94,
+      "top_tickers": [
+        "VLO",
+        "OKE",
+        "WMB"
+      ]
+    },
+    {
+      "sector": "雲端 & 軟件",
+      "count": 9,
+      "avg_change": -0.3,
+      "ab_pct": 11.1,
+      "above_20ma_pct": 55.6,
+      "above_50ma_pct": 11.1,
+      "above_200ma_pct": 33.3,
+      "momentum_5d": 4.91,
+      "avg_ret_20d": -1.39,
+      "rs_vs_spy_20d": -3.9,
+      "top_tickers": [
+        "PLTR",
+        "DDOG",
+        "GOOGL"
+      ]
+    }
+  ],
+  "gics_sector_rotation": [
+    {
+      "sector": "工業製造",
+      "count": 83,
+      "avg_change": 1.1,
+      "ab_pct": 41.0,
+      "above_20ma_pct": 59.0,
+      "above_50ma_pct": 62.7,
+      "above_200ma_pct": 61.4,
+      "momentum_5d": 4.7,
+      "avg_ret_20d": 3.37,
+      "rs_vs_spy_20d": 0.86,
+      "top_tickers": [
+        "GE",
+        "HWM",
+        "TDG"
+      ]
+    },
+    {
+      "sector": "科技資訊",
+      "count": 76,
+      "avg_change": 0.79,
+      "ab_pct": 53.9,
+      "above_20ma_pct": 71.1,
+      "above_50ma_pct": 48.7,
+      "above_200ma_pct": 50.0,
+      "momentum_5d": 4.52,
+      "avg_ret_20d": 11.5,
+      "rs_vs_spy_20d": 8.99,
+      "top_tickers": [
+        "OKTA",
+        "CRWD",
+        "HPE"
+      ]
+    },
+    {
+      "sector": "基礎原材料",
+      "count": 23,
+      "avg_change": 0.78,
+      "ab_pct": 13.0,
+      "above_20ma_pct": 26.1,
+      "above_50ma_pct": 17.4,
+      "above_200ma_pct": 39.1,
+      "momentum_5d": 3.59,
+      "avg_ret_20d": -2.03,
+      "rs_vs_spy_20d": -4.54,
+      "top_tickers": [
+        "NUE",
+        "MLM",
+        "STLD"
+      ]
+    },
+    {
+      "sector": "房地產",
+      "count": 29,
+      "avg_change": 0.77,
+      "ab_pct": 27.6,
+      "above_20ma_pct": 69.0,
+      "above_50ma_pct": 79.3,
+      "above_200ma_pct": 65.5,
+      "momentum_5d": 2.8,
+      "avg_ret_20d": 2.57,
+      "rs_vs_spy_20d": 0.06,
+      "top_tickers": [
+        "IRM",
+        "AMT",
+        "WELL"
+      ]
+    },
+    {
+      "sector": "醫療保健",
+      "count": 60,
+      "avg_change": 0.66,
+      "ab_pct": 31.7,
+      "above_20ma_pct": 63.3,
+      "above_50ma_pct": 61.7,
+      "above_200ma_pct": 80.0,
+      "momentum_5d": 2.77,
+      "avg_ret_20d": -0.17,
+      "rs_vs_spy_20d": -2.68,
+      "top_tickers": [
+        "HUM",
+        "UHS",
+        "BIIB"
+      ]
+    },
+    {
+      "sector": "民生消費",
+      "count": 33,
+      "avg_change": 0.66,
+      "ab_pct": 6.1,
+      "above_20ma_pct": 30.3,
+      "above_50ma_pct": 33.3,
+      "above_200ma_pct": 72.7,
+      "momentum_5d": 1.25,
+      "avg_ret_20d": -2.96,
+      "rs_vs_spy_20d": -5.47,
+      "top_tickers": [
+        "CASY",
+        "DLTR",
+        "PG"
+      ]
+    },
+    {
+      "sector": "可選消費",
+      "count": 48,
+      "avg_change": 0.52,
+      "ab_pct": 25.0,
+      "above_20ma_pct": 33.3,
+      "above_50ma_pct": 33.3,
+      "above_200ma_pct": 54.2,
+      "momentum_5d": 1.92,
+      "avg_ret_20d": -3.04,
+      "rs_vs_spy_20d": -5.55,
+      "top_tickers": [
+        "GM",
+        "CVNA",
+        "SN"
+      ]
+    },
+    {
+      "sector": "通訊媒體",
+      "count": 22,
+      "avg_change": 0.51,
+      "ab_pct": 54.5,
+      "above_20ma_pct": 90.9,
+      "above_50ma_pct": 77.3,
+      "above_200ma_pct": 54.5,
+      "momentum_5d": 7.1,
+      "avg_ret_20d": 12.17,
+      "rs_vs_spy_20d": 9.66,
+      "top_tickers": [
+        "DIS",
+        "ECHO",
+        "CHTR"
+      ]
+    },
+    {
+      "sector": "金融銀行",
+      "count": 77,
+      "avg_change": 0.51,
+      "ab_pct": 14.3,
+      "above_20ma_pct": 31.2,
+      "above_50ma_pct": 26.0,
+      "above_200ma_pct": 48.1,
+      "momentum_5d": 4.44,
+      "avg_ret_20d": -3.16,
+      "rs_vs_spy_20d": -5.67,
+      "top_tickers": [
+        "NDAQ",
+        "CME",
+        "CBOE"
+      ]
+    },
+    {
+      "sector": "公用事業",
+      "count": 30,
+      "avg_change": 0.49,
+      "ab_pct": 20.0,
+      "above_20ma_pct": 36.7,
+      "above_50ma_pct": 53.3,
+      "above_200ma_pct": 43.3,
+      "momentum_5d": 3.67,
+      "avg_ret_20d": 0.57,
+      "rs_vs_spy_20d": -1.94,
+      "top_tickers": [
+        "PEG",
+        "NRG",
+        "CEG"
+      ]
+    },
+    {
+      "sector": "能源石油",
+      "count": 22,
+      "avg_change": 0.08,
+      "ab_pct": 31.8,
+      "above_20ma_pct": 72.7,
+      "above_50ma_pct": 22.7,
+      "above_200ma_pct": 59.1,
+      "momentum_5d": 7.89,
+      "avg_ret_20d": 3.45,
+      "rs_vs_spy_20d": 0.94,
+      "top_tickers": [
+        "VLO",
+        "OKE",
+        "WMB"
+      ]
+    }
+  ],
+  "stock_count": 503,
+  "top5_signals": [
+    {
+      "watch_rank": 1,
+      "ticker": "HCA",
+      "futu_code": "US.HCA",
+      "name": "HCA Healthcare",
+      "direction": "LONG",
+      "entry_low": 480.76,
+      "entry_high": 509.41,
+      "price": 509.41,
+      "daily_change": 0.71,
+      "support": 480.76,
+      "resistance": 576.81,
+      "stop_loss": 471.14,
+      "stop_limit_price": 469.26,
+      "trailing_stop_pct": 3.8,
+      "rr_ratio": 1.8,
+      "score": 16.93,
+      "rank": 21,
+      "acc_dist": "A",
+      "setup_tag": "口袋支點",
+      "sector": "醫療保健",
+      "gics_sector": "醫療保健",
+      "event": "Clear",
+      "days_to_earnings": 34,
+      "market_regime": "open",
+      "allow_new_entries": true
+    },
+    {
+      "watch_rank": 2,
+      "ticker": "AME",
+      "futu_code": "US.AME",
+      "name": "Ametek",
+      "direction": "LONG",
+      "entry_low": 237.76,
+      "entry_high": 241.06,
+      "price": 241.06,
+      "daily_change": 1.57,
+      "support": 237.76,
+      "resistance": 266.81,
+      "stop_loss": 233.0,
+      "stop_limit_price": 232.07,
+      "trailing_stop_pct": 3.8,
+      "rr_ratio": 3.2,
+      "score": 13.55,
+      "rank": 45,
+      "acc_dist": "A",
+      "setup_tag": "回踩·極致量縮",
+      "sector": "工業製造",
+      "gics_sector": "工業製造",
+      "event": "Clear",
+      "days_to_earnings": 41,
+      "market_regime": "open",
+      "allow_new_entries": true
+    },
+    {
+      "watch_rank": 3,
+      "ticker": "FTV",
+      "futu_code": "US.FTV",
+      "name": "Fortive",
+      "direction": "LONG",
+      "entry_low": 64.48,
+      "entry_high": 64.68,
+      "price": 64.68,
+      "daily_change": 0.47,
+      "support": 64.48,
+      "resistance": 68.88,
+      "stop_loss": 63.19,
+      "stop_limit_price": 62.94,
+      "trailing_stop_pct": 3.2,
+      "rr_ratio": 2.8,
+      "score": 5.61,
+      "rank": 141,
+      "acc_dist": "A",
+      "setup_tag": "回踩·收斂待破·極致量縮",
+      "sector": "工業製造",
+      "gics_sector": "工業製造",
+      "event": "Clear",
+      "days_to_earnings": 42,
+      "market_regime": "open",
+      "allow_new_entries": true
+    },
+    {
+      "watch_rank": 4,
+      "ticker": "CME",
+      "futu_code": "US.CME",
+      "name": "CME Group",
+      "direction": "LONG",
+      "entry_low": 315.63,
+      "entry_high": 319.65,
+      "price": 319.65,
+      "daily_change": 0.76,
+      "support": 315.63,
+      "resistance": 345.22,
+      "stop_loss": 309.32,
+      "stop_limit_price": 308.08,
+      "trailing_stop_pct": 2.3,
+      "rr_ratio": 2.5,
+      "score": 12.65,
+      "rank": 57,
+      "acc_dist": "A",
+      "setup_tag": "回踩·收斂待破·極致量縮",
+      "sector": "金融銀行",
+      "gics_sector": "金融銀行",
+      "event": "Clear",
+      "days_to_earnings": 42,
+      "market_regime": "open",
+      "allow_new_entries": true
+    },
+    {
+      "watch_rank": 5,
+      "ticker": "LMT",
+      "futu_code": "US.LMT",
+      "name": "Lockheed Martin",
+      "direction": "LONG",
+      "entry_low": 607.69,
+      "entry_high": 620.56,
+      "price": 620.56,
+      "daily_change": 0.95,
+      "support": 607.69,
+      "resistance": 679.06,
+      "stop_loss": 595.54,
+      "stop_limit_price": 593.16,
+      "trailing_stop_pct": 3.1,
+      "rr_ratio": 2.3,
+      "score": 12.4,
+      "rank": 60,
+      "acc_dist": "A",
+      "setup_tag": "回踩·收斂待破·極致量縮",
+      "sector": "工業製造",
+      "gics_sector": "工業製造",
+      "event": "Clear",
+      "days_to_earnings": 34,
+      "market_regime": "open",
+      "allow_new_entries": true
+    }
+  ],
+  "top20_rank": [
+    {
+      "rank": 1,
+      "ticker": "CASY",
+      "price": 792.37,
+      "daily_change": 3.08,
+      "score": 22.17,
+      "acc_dist": "A",
+      "rr_ratio": 1.7,
+      "sector": "民生消費",
+      "setup_tag": "順勢多頭"
+    },
+    {
+      "rank": 2,
+      "ticker": "OKTA",
+      "price": 231.07,
+      "daily_change": 2.27,
+      "score": 22.14,
+      "acc_dist": "B",
+      "rr_ratio": 1.4,
+      "sector": "網絡安全",
+      "setup_tag": "順勢多頭"
+    },
+    {
+      "rank": 3,
+      "ticker": "DIS",
+      "price": 134.94,
+      "daily_change": 2.11,
+      "score": 21.78,
+      "acc_dist": "A",
+      "rr_ratio": 2.0,
+      "sector": "通訊媒體",
+      "setup_tag": "順勢多頭"
+    },
+    {
+      "rank": 4,
+      "ticker": "GE",
+      "price": 356.07,
+      "daily_change": 2.35,
+      "score": 20.9,
+      "acc_dist": "A",
+      "rr_ratio": 1.9,
+      "sector": "金融與周期",
+      "setup_tag": "順勢多頭"
+    },
+    {
+      "rank": 5,
+      "ticker": "ECHO",
+      "price": 103.05,
+      "daily_change": 2.56,
+      "score": 20.44,
+      "acc_dist": "A",
+      "rr_ratio": 2.5,
+      "sector": "通訊媒體",
+      "setup_tag": "均線反彈"
+    },
+    {
+      "rank": 6,
+      "ticker": "HUM",
+      "price": 434.76,
+      "daily_change": 2.8,
+      "score": 20.33,
+      "acc_dist": "A",
+      "rr_ratio": 2.6,
+      "sector": "醫療保健",
+      "setup_tag": "回踩·收斂待破"
+    },
+    {
+      "rank": 7,
+      "ticker": "GM",
+      "price": 90.61,
+      "daily_change": 1.47,
+      "score": 19.99,
+      "acc_dist": "A",
+      "rr_ratio": 1.6,
+      "sector": "可選消費",
+      "setup_tag": "順勢多頭"
+    },
+    {
+      "rank": 8,
+      "ticker": "CVNA",
+      "price": 81.49,
+      "daily_change": 0.58,
+      "score": 19.76,
+      "acc_dist": "A",
+      "rr_ratio": 2.6,
+      "sector": "可選消費",
+      "setup_tag": "順勢多頭"
+    },
+    {
+      "rank": 9,
+      "ticker": "UHS",
+      "price": 195.48,
+      "daily_change": 1.39,
+      "score": 19.57,
+      "acc_dist": "A",
+      "rr_ratio": 1.9,
+      "sector": "醫療保健",
+      "setup_tag": "順勢多頭"
+    },
+    {
+      "rank": 10,
+      "ticker": "CRWD",
+      "price": 257.07,
+      "daily_change": 1.42,
+      "score": 19.48,
+      "acc_dist": "A",
+      "rr_ratio": 2.1,
+      "sector": "網絡安全",
+      "setup_tag": "順勢多頭"
+    },
+    {
+      "rank": 11,
+      "ticker": "BIIB",
+      "price": 300.63,
+      "daily_change": 0.82,
+      "score": 19.32,
+      "acc_dist": "A",
+      "rr_ratio": 1.7,
+      "sector": "醫療保健",
+      "setup_tag": "順勢多頭"
+    },
+    {
+      "rank": 12,
+      "ticker": "HPE",
+      "price": 49.95,
+      "daily_change": 2.93,
+      "score": 19.23,
+      "acc_dist": "A",
+      "rr_ratio": 7.4,
+      "sector": "科技資訊",
+      "setup_tag": "順勢多頭"
+    },
+    {
+      "rank": 13,
+      "ticker": "NUE",
+      "price": 274.08,
+      "daily_change": 1.73,
+      "score": 19.1,
+      "acc_dist": "A",
+      "rr_ratio": 1.9,
+      "sector": "基礎原材料",
+      "setup_tag": "順勢多頭"
+    },
+    {
+      "rank": 14,
+      "ticker": "REGN",
+      "price": 1043.34,
+      "daily_change": 1.08,
+      "score": 19.1,
+      "acc_dist": "A",
+      "rr_ratio": 1.2,
+      "sector": "醫療保健",
+      "setup_tag": "回踩·收斂待破·極致量縮"
+    },
+    {
+      "rank": 15,
+      "ticker": "CDW",
+      "price": 184.87,
+      "daily_change": 0.92,
+      "score": 18.67,
+      "acc_dist": "A",
+      "rr_ratio": 1.6,
+      "sector": "科技資訊",
+      "setup_tag": "順勢多頭"
+    },
+    {
+      "rank": 16,
+      "ticker": "IRM",
+      "price": 115.06,
+      "daily_change": 1.64,
+      "score": 18.66,
+      "acc_dist": "A",
+      "rr_ratio": 1.9,
+      "sector": "房地產",
+      "setup_tag": "順勢多頭"
+    },
+    {
+      "rank": 17,
+      "ticker": "SN",
+      "price": 244.66,
+      "daily_change": 3.78,
+      "score": 18.23,
+      "acc_dist": "A",
+      "rr_ratio": 1.0,
+      "sector": "可選消費",
+      "setup_tag": "回踩·收斂待破"
+    },
+    {
+      "rank": 18,
+      "ticker": "HWM",
+      "price": 247.61,
+      "daily_change": 1.53,
+      "score": 17.91,
+      "acc_dist": "A",
+      "rr_ratio": 2.2,
+      "sector": "工業製造",
+      "setup_tag": "順勢多頭"
+    },
+    {
+      "rank": 19,
+      "ticker": "PLTR",
+      "price": 207.83,
+      "daily_change": 1.01,
+      "score": 17.56,
+      "acc_dist": "A",
+      "rr_ratio": 2.2,
+      "sector": "雲端 & 軟件",
+      "setup_tag": "強勢延伸"
+    },
+    {
+      "rank": 20,
+      "ticker": "CHTR",
+      "price": 179.18,
+      "daily_change": 1.99,
+      "score": 17.0,
+      "acc_dist": "C",
+      "rr_ratio": 1.6,
+      "sector": "通訊媒體",
+      "setup_tag": "順勢多頭"
+    }
+  ]
+}
