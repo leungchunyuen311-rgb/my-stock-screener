@@ -29,6 +29,7 @@ from screener_io import (
     should_skip_schedule_run,
     validate_payload,
 )
+from alpaca_fetcher import fetch_alpaca_daily_dfs, has_alpaca_credentials
 
 try:
     import pandas as pd
@@ -1268,8 +1269,8 @@ def _write_fallback_status(
 
 
 def main():
-    if yf is None or pd is None:
-        print("未安裝 yfinance / pandas，請在具備網路與套件之環境執行。")
+    if pd is None or (yf is None and not has_alpaca_credentials()):
+        print("未安裝 pandas / yfinance，亦未設定 Alpaca 金鑰，請在具備網路與套件之環境執行。")
         return
 
     hk_tz = datetime.timezone(datetime.timedelta(hours=8))
@@ -1289,48 +1290,85 @@ def main():
     tickers = get_sp500_tickers()
     if 'SPY' not in tickers:
         tickers = ['SPY'] + tickers
-    print(f'正在分批下載 {len(tickers)} 隻股票數據 (含 SPY 大市指標，每批 100 隻)...')
 
-    chunk_size = 100
     all_raw_dfs: dict[str, pd.DataFrame] = {}
+    data_provider = 'yfinance'
+    provider_warnings: list[str] = []
 
-    for i in range(0, len(tickers), chunk_size):
-        chunk = tickers[i : i + chunk_size]
-        print(f'  正在下載批次 {i // chunk_size + 1}/{(len(tickers) - 1) // chunk_size + 1} ({len(chunk)} 隻)...')
-        try:
-            chunk_data = yf.download(
-                tickers=chunk,
-                period='1y',
-                interval='1d',
-                threads=True,
-                auto_adjust=True,
-                progress=False,
-            )
-            for t in chunk:
-                df_t = normalize_ohlc_index(extract_ticker_df(chunk_data, t, len(chunk)))
-                if df_t is not None and len(df_t) >= 20:
-                    all_raw_dfs[t] = df_t
-        except Exception as e:
-            print(f'  批次異常 ({e})，逐隻嘗試備用下載...')
-            for t in chunk:
-                try:
-                    single_data = yf.download(
-                        tickers=t,
-                        period='1y',
-                        interval='1d',
-                        auto_adjust=True,
-                        progress=False,
-                    )
-                    df_t = normalize_ohlc_index(extract_ticker_df(single_data, t, 1))
+    # 1. 主數據源：若已設定 Alpaca 金鑰，優先透過官方 SIP 合併行情批次抓取
+    if has_alpaca_credentials():
+        alpaca_dfs, alpaca_stats = fetch_alpaca_daily_dfs(
+            tickers,
+            now_utc=now_utc,
+            lookback_days=385,
+            chunk_size=30,
+            feed='sip',
+        )
+        if alpaca_stats.get('fallback_to_iex'):
+            provider_warnings.append('Alpaca SIP 暫無權限，本次已自動改用 IEX 數據源')
+        if len(alpaca_dfs) >= 300:
+            all_raw_dfs.update(alpaca_dfs)
+            data_provider = f'alpaca_{alpaca_stats.get("feed", "sip")}'
+            if alpaca_stats.get('errors'):
+                provider_warnings.append(f'Alpaca 部分批次異常（共 {len(alpaca_stats["errors"])} 項）')
+        else:
+            err_detail = '; '.join((alpaca_stats.get('errors') or ['回傳筆數不足'])[:3])
+            print(f'⚠️ Alpaca 回傳筆數不足 ({len(alpaca_dfs)})：{err_detail}，自動降級使用 yfinance...')
+            provider_warnings.append(f'Alpaca 抓取不足 ({len(alpaca_dfs)} 隻)，已降級使用 yfinance')
+
+    # 2. 備援／缺口補齊：對未取得之標的（或全量降級時）使用 yfinance + period='1d' 補抓
+    missing_tickers = [t for t in tickers if t not in all_raw_dfs]
+    if missing_tickers and yf is not None:
+        is_gap_fill = len(all_raw_dfs) > 0
+        if is_gap_fill:
+            print(f'正在以 yfinance 補抓 Alpaca 缺少的 {len(missing_tickers)} 隻標的...')
+        else:
+            print(f'正在分批下載 {len(missing_tickers)} 隻股票數據 (含 SPY 大市指標，每批 100 隻)...')
+
+        chunk_size = 100
+        yf_dfs: dict[str, pd.DataFrame] = {}
+        for i in range(0, len(missing_tickers), chunk_size):
+            chunk = missing_tickers[i : i + chunk_size]
+            if not is_gap_fill:
+                print(f'  正在下載批次 {i // chunk_size + 1}/{(len(missing_tickers) - 1) // chunk_size + 1} ({len(chunk)} 隻)...')
+            try:
+                chunk_data = yf.download(
+                    tickers=chunk,
+                    period='1y',
+                    interval='1d',
+                    threads=True,
+                    auto_adjust=True,
+                    progress=False,
+                )
+                for t in chunk:
+                    df_t = normalize_ohlc_index(extract_ticker_df(chunk_data, t, len(chunk)))
                     if df_t is not None and len(df_t) >= 20:
-                        all_raw_dfs[t] = df_t
-                except Exception:
-                    continue
+                        yf_dfs[t] = df_t
+            except Exception as e:
+                print(f'  批次異常 ({e})，逐隻嘗試備用下載...')
+                for t in chunk:
+                    try:
+                        single_data = yf.download(
+                            tickers=t,
+                            period='1y',
+                            interval='1d',
+                            auto_adjust=True,
+                            progress=False,
+                        )
+                        df_t = normalize_ohlc_index(extract_ticker_df(single_data, t, 1))
+                        if df_t is not None and len(df_t) >= 20:
+                            yf_dfs[t] = df_t
+                    except Exception:
+                        continue
 
-    print(f'成功下載並解析 {len(all_raw_dfs)} / {len(tickers)} 隻股票數據！')
+        if yf_dfs:
+            # 兩段式補抓：修復 yfinance period='1y' 把最新交易日 OHLC 回傳為 NaN 的 Bug
+            patch_stale_tickers_with_1d(yf_dfs, expected_closed_date, auto_adjust=True, chunk_size=100)
+            all_raw_dfs.update(yf_dfs)
+            if is_gap_fill:
+                data_provider = f'{data_provider}+yfinance'
 
-    # 兩段式補抓：修復 yfinance period='1y' 把最新交易日 OHLC 回傳為 NaN 導致永遠滯後一日的 Bug
-    patch_stale_tickers_with_1d(all_raw_dfs, expected_closed_date, auto_adjust=True, chunk_size=100)
+    print(f'成功下載並解析 {len(all_raw_dfs)} / {len(tickers)} 隻股票數據！(主數據源={data_provider})')
 
     # 統計各個股最新交易日分佈，方便診斷是否有個別節點滯後
     date_counts = Counter(df_last_date_str(df) for df in all_raw_dfs.values() if df_last_date_str(df))
@@ -1707,6 +1745,7 @@ def main():
 
     payload = {
         'schema_version': SCHEMA_VERSION,
+        'data_provider': data_provider,
         'updated_at': today_date_str,
         'updated_at_iso': updated_at_iso,
         'market_date': market_date,
@@ -1723,6 +1762,8 @@ def main():
 
     # 第五輪：寫入前執行嚴格 Schema 驗證
     is_valid, val_errors, val_warnings = validate_payload(payload, prev_payload)
+    if provider_warnings:
+        val_warnings = provider_warnings + val_warnings
     if parse_failures:
         val_warnings.append(f'有 {len(parse_failures)} 隻個股解析失敗已略過')
 
@@ -1755,6 +1796,7 @@ def main():
         warnings=val_warnings,
         market_close=market_close,
         schema_version=SCHEMA_VERSION,
+        data_provider=data_provider,
     )
     atomic_write_json('status.json', status_payload, indent=2)
     update_history_picks(raw_list, market_date, market.get('regime', 'half'))
@@ -1765,7 +1807,7 @@ def main():
     n_elig = sum(1 for x in raw_list if x.get('eligible'))
     n_watch = sum(1 for x in raw_list if x.get('watch_rank'))
     print(
-        f'\n[完成] 交易日={market_date} | 狀態={data_status} | 大市閘={market.get("regime_label")}'
+        f'\n[完成] 數據源={data_provider} | 交易日={market_date} | 狀態={data_status} | 大市閘={market.get("regime_label")}'
         f'{"+半倉試注" if market.get("probe_active") else ""} | '
         f'20MA廣度={breadth.get("above_20ma_pct")}% | '
         f'股票={len(raw_list)} 隻 | eligible={n_elig} | TOP5={n_watch} | '

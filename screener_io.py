@@ -426,9 +426,10 @@ def build_status_payload(
     warnings: list[str] | None = None,
     market_close: dict[str, str] | None = None,
     schema_version: str = '2.1',
+    data_provider: str | None = None,
 ) -> dict[str, Any]:
     """建立 status.json 內容，讓前端統一讀取更新狀態與黃色備援提示。"""
-    return {
+    payload: dict[str, Any] = {
         'schema_version': schema_version,
         'data_status': data_status,  # 'ok' | 'partial' | 'fallback'
         'is_fallback': bool(is_fallback),
@@ -441,6 +442,9 @@ def build_status_payload(
         'errors': list(errors or []),
         'warnings': list(warnings or []),
     }
+    if data_provider:
+        payload['data_provider'] = data_provider
+    return payload
 
 
 def save_daily_snapshot(
