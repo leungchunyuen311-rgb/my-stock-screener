@@ -168,6 +168,73 @@ def compute_us_market_close_status(now_utc: datetime.datetime | None = None) -> 
     }
 
 
+def _to_us_eastern(now_utc: datetime.datetime | None = None) -> datetime.datetime:
+    if now_utc is None:
+        now_utc = datetime.datetime.now(datetime.timezone.utc)
+    elif now_utc.tzinfo is None:
+        now_utc = now_utc.replace(tzinfo=datetime.timezone.utc)
+    else:
+        now_utc = now_utc.astimezone(datetime.timezone.utc)
+
+    year = now_utc.year
+    march_first = datetime.date(year, 3, 1)
+    dst_start_day = 8 + (6 - march_first.weekday()) % 7
+    dst_start_utc = datetime.datetime(year, 3, dst_start_day, 7, 0, tzinfo=datetime.timezone.utc)
+
+    nov_first = datetime.date(year, 11, 1)
+    dst_end_day = 1 + (6 - nov_first.weekday()) % 7
+    dst_end_utc = datetime.datetime(year, 11, dst_end_day, 6, 0, tzinfo=datetime.timezone.utc)
+
+    is_dst = dst_start_utc <= now_utc < dst_end_utc
+    et_offset = datetime.timedelta(hours=-4 if is_dst else -5)
+    et_tz = datetime.timezone(et_offset, name='EDT' if is_dst else 'EST')
+    return now_utc.astimezone(et_tz)
+
+
+def expected_last_closed_trading_day(now_utc: datetime.datetime | None = None) -> str:
+    """
+    回傳依美東時間（不含美股國定假期表）預期已收市的最新工作日 (YYYY-MM-DD)。
+    例：週三 21:26 EST -> 當日週三；週二 10:15 EST（盤中）-> 週一；週六 -> 週五。
+    """
+    now_et = _to_us_eastern(now_utc)
+    d = now_et.date()
+    mins = now_et.hour * 60 + now_et.minute
+    # 若為平日且未過收市後 5 分鐘 (16:05 ET)，最近已收市交易日須往前推一日
+    if d.weekday() < 5 and mins < 16 * 60 + 5:
+        d -= datetime.timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= datetime.timedelta(days=1)
+    return d.isoformat()
+
+
+INTRADAY_CLOSE_STATUSES = {'open', 'pre_market'}
+
+
+def should_skip_schedule_run(
+    prev_payload: dict[str, Any] | None,
+    new_market_date: str,
+    cur_market_close_status: str,
+    schema_version: str,
+) -> bool:
+    """
+    判斷排程自動更新是否應跳過：
+    - 若舊檔為同一個 market_date，但當時係盤中/盤前抓嘅半日快照 (open / pre_market)，
+      而家已經收市後，必須「唔跳過」以升級為正式收市價。
+    """
+    if not isinstance(prev_payload, dict):
+        return False
+    if prev_payload.get('schema_version') != schema_version:
+        return False
+    if prev_payload.get('market_date') != new_market_date:
+        return False
+    prev_mc = prev_payload.get('market_close')
+    prev_status = prev_mc.get('status') if isinstance(prev_mc, dict) else None
+    if prev_status in INTRADAY_CLOSE_STATUSES and cur_market_close_status not in INTRADAY_CLOSE_STATUSES:
+        return False
+    return True
+
+
+
 def atomic_write_json(path: str, payload: Any, indent: int | None = 2) -> None:
     """以 .tmp + os.replace 原子寫入 JSON，避免寫入途中失敗造成半截壞檔。"""
     parent = os.path.dirname(os.path.abspath(path))
